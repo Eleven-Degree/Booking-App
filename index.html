@@ -547,7 +547,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-09-j"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-10-a"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -2685,6 +2685,61 @@ function openManual(){
     if(r&&r.ok){box.className="";box.style.cssText="";box.innerHTML=r.html;s.scrollTop=0;}else{box.textContent=(r&&r.error)||"Couldn't load the manual.";}
   }).withFailureHandler(function(){box.textContent="Couldn't load the manual — check your connection and try again.";}).getManual(AUTH);
 }
+/* ---------- Activity Log viewer (Lijo and Vishak only; read-only; the current tab only, not the Drive archive) ---------- */
+var actSt=null,actTm=null;
+function openActivityLog(){
+  if(!(ROLE==="full"&&canEdit()))return;
+  actSt={who:"",kind:"",q:"",system:false,entries:[],total:0,next:0,whos:[],busy:false,err:""};
+  curForm=null;var s=document.getElementById("sheet");s.innerHTML="";s.appendChild(closeX());
+  s.appendChild(el("h2","","Activity Log"));
+  var sub=el("div","muted","Newest first · the last 90 days · view only");sub.style.cssText="font-size:12.5px;margin:2px 0 12px";s.appendChild(sub);
+  var q=el("input");q.type="search";q.placeholder="Search a name, date or word";q.id="actQ";q.style.cssText="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid var(--line,#e6e2d8);font:inherit;margin-bottom:10px;background:var(--card,#fff);color:inherit";
+  q.oninput=function(){actSt.q=q.value;clearTimeout(actTm);actTm=setTimeout(function(){actLoad(true);},350);};s.appendChild(q);
+  var chips=el("div");chips.id="actChips";chips.style.cssText="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px";s.appendChild(chips);
+  var row=el("div");row.id="actRow";row.style.cssText="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px";s.appendChild(row);
+  var box=el("div");box.id="actList";s.appendChild(box);
+  actDrawBar();actLoad(true);
+  document.getElementById("scrim").hidden=false;s.scrollTop=0;
+}
+function actChip(label,on,fn){var b=el("button",null,label);b.type="button";b.setAttribute("aria-pressed",on?"true":"false");b.style.cssText="padding:6px 12px;border-radius:999px;border:1px solid var(--line,#e6e2d8);font:inherit;font-size:12.5px;cursor:pointer;"+(on?"background:var(--forest,#1f5c3d);color:#fff;border-color:var(--forest,#1f5c3d)":"background:var(--card,#fff);color:inherit");b.onclick=fn;return b;}
+function actDrawBar(){
+  var c=document.getElementById("actChips"),r=document.getElementById("actRow");if(!c||!r)return;c.innerHTML="";r.innerHTML="";
+  ["","Bookings","Requests","Expenses","Payments","Other"].forEach(function(k){c.appendChild(actChip(k||"All",actSt.kind===k,function(){actSt.kind=k;actDrawBar();actLoad(true);}));});
+  var sel=el("select");sel.style.cssText="padding:7px 10px;border-radius:10px;border:1px solid var(--line,#e6e2d8);font:inherit;font-size:13px;background:var(--card,#fff);color:inherit";
+  var o0=el("option",null,"Everyone");o0.value="";sel.appendChild(o0);
+  actSt.whos.forEach(function(w){if(!w)return;var o=el("option",null,w);o.value=w;if(w===actSt.who)o.selected=true;sel.appendChild(o);});
+  sel.onchange=function(){actSt.who=sel.value;actLoad(true);};r.appendChild(sel);
+  var lab=el("label");lab.style.cssText="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer";var cb=el("input");cb.type="checkbox";cb.checked=actSt.system;cb.onchange=function(){actSt.system=cb.checked;actLoad(true);};lab.appendChild(cb);lab.appendChild(document.createTextNode("Show system entries"));r.appendChild(lab);
+}
+function actLoad(fresh){
+  if(!actSt||actSt.busy)return;actSt.busy=true;actSt.err="";
+  var off=fresh?0:actSt.entries.length;if(fresh){actSt.entries=[];actSt.total=0;}
+  actDrawList();
+  srvRun("getActivityLog",[{offset:off,limit:100,who:actSt.who,kind:actSt.kind,q:actSt.q,system:actSt.system},AUTH],function(res){
+    actSt.busy=false;
+    if(res&&res.ok){actSt.entries=actSt.entries.concat(res.entries||[]);actSt.total=res.total||0;if(fresh||!actSt.whos.length){actSt.whos=res.whos||actSt.whos;actDrawBar();}}
+    else actSt.err=(res&&res.error)||"Couldn't load the log.";
+    actDrawList();
+  },function(msg){actSt.busy=false;actSt.err=msg;actDrawList();});
+}
+function actDrawList(){
+  var box=document.getElementById("actList");if(!box||!actSt)return;box.innerHTML="";
+  if(actSt.err){var e=el("div","err",actSt.err);e.style.display="block";box.appendChild(e);}
+  if(!actSt.entries.length&&!actSt.busy&&!actSt.err){box.appendChild(el("div","muted","No entries match."));}
+  actSt.entries.forEach(function(x){
+    var c=el("div","card");c.style.cssText="margin:0 0 8px;padding:11px 13px";
+    var h=el("div");h.style.cssText="display:flex;justify-content:space-between;gap:10px;align-items:baseline";
+    var t=el("b",null,x.action);t.style.cssText="font-size:13.5px;min-width:0;overflow-wrap:anywhere";h.appendChild(t);
+    var w=el("span","muted",x.who);w.style.cssText="font-size:12.5px;white-space:nowrap";h.appendChild(w);c.appendChild(h);
+    var wh=el("div","muted",x.when);wh.style.cssText="font-size:12px;margin:2px 0 4px";c.appendChild(wh);
+    if(x.details){var d=el("div",null,x.details);d.style.cssText="font-size:13px;overflow-wrap:anywhere;white-space:pre-wrap";c.appendChild(d);}
+    if(x.checkIn&&bookings.some(function(b){return b.checkIn===x.checkIn;})){var ob=el("button","btn","Open booking");ob.type="button";ob.style.cssText="margin-top:8px;padding:6px 12px;font-size:13px";ob.onclick=function(){closeSheet();openForm(x.checkIn);};c.appendChild(ob);}
+    box.appendChild(c);
+  });
+  if(actSt.busy)box.appendChild(el("div","muted","Loading…"));
+  else if(actSt.entries.length<actSt.total){var m=el("button","btn","Load older ("+(actSt.total-actSt.entries.length)+" more)");m.type="button";m.style.cssText="width:100%;margin:6px 0";m.onclick=function(){actLoad(false);};box.appendChild(m);}
+  else if(actSt.entries.length)box.appendChild(el("div","muted","That is everything in the last 90 days."));
+}
 /* MENU (name circle, top right): manual, day/night, sign out */
 var NAME_="";
 function roleLabel(){return ROLE==="staff"?"Staff":(ROLE==="office"?"Office":"Partner");}
@@ -2699,6 +2754,7 @@ function toggleMenu(){
   var who=el("div","who"),nm=whoName(),rl=roleLabel();who.appendChild(el("b","",nm));if(nm!==rl)who.appendChild(el("span","",rl));p.appendChild(who);p.appendChild(el("hr"));
   function item(icon,label,fn,cls){var b=el("button",cls||"");b.type="button";b.setAttribute("role","menuitem");b.appendChild(el("span","mi",icon));b.appendChild(document.createTextNode(label));b.onclick=function(){closeMenu();fn();};p.appendChild(b);}
   if(ROLE==="office"||(ROLE==="full"&&canManage()&&canEdit()))item("📖","Quick Guides",openGuides);
+  if(ROLE==="full"&&canEdit())item("📜","Activity Log",openActivityLog);
   if(ROLE!=="staff")item("?","User manual",openManual);
   item("◐","Day / Night",toggleTheme);
   {var nb=el("button","");nb.type="button";nb.setAttribute("role","menuitemcheckbox");nb.setAttribute("aria-checked",v2pref()?"true":"false");nb.appendChild(el("span","mi","✨"));nb.appendChild(document.createTextNode("New look (beta)"));
