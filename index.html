@@ -548,7 +548,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-11-b"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-11-c"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -2105,7 +2105,7 @@ function acctShareBody(ym){
   function srow(label,val,color,bold){
     return '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;'+(bold?'border-top:1px solid #e7e3d8;margin-top:5px;padding:11px 0 2px;font-weight:700;font-size:17px':'padding:6px 0')+'">'
       +'<div style="flex:1 1 auto;min-width:0;color:'+(bold?'#1b2a1f':'#6b7566')+'">'+label+'</div>'
-      +'<div style="flex:0 0 auto;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;color:'+(color||'#1b2a1f')+'">'+val+'</div></div>';
+      +'<div style="flex:0 0 auto;white-space:nowrap;text-align:right;color:'+(color||'#1b2a1f')+'">'+val+'</div></div>';
   }
   var tiles=stat("Gross tariff",INR(F.gross))+stat("Collected",INR(F.collected))+stat("Outstanding",INR(F.outstanding))
     +stat("Nights sold",String(F.nightsSold),F.occ+"% occupancy")+stat("Expenses",INR(F.monthExp))+stat("Profit",INR(F.profit),"gross − expenses")+stat("Profit after commission",INR(F.profit-F.commission),"profit − 20% commission",2);
@@ -2148,7 +2148,7 @@ function expShareBody(ym){
     return '<div style="display:flex;gap:'+(two?'7':'12')+'px;align-items:baseline;padding:'+(two?'6':'8')+'px 0;border-top:1px solid #eee6d8">'
       +'<div style="width:'+(two?'40':'62')+'px;flex:0 0 auto;font-size:'+(two?'11':'13')+'px;color:#9aa192;font-variant-numeric:tabular-nums">'+dd.getUTCDate()+' '+MONTHS[dd.getUTCMonth()].slice(0,3)+'</div>'
       +'<div style="flex:1;min-width:0;color:#1b2a1f;font-size:'+(two?'12.5':'16')+'px">'+esc(e.note||"Expense")+'</div>'
-      +'<div style="flex:0 0 auto;font-variant-numeric:tabular-nums;color:#1b2a1f;font-weight:600;font-size:'+(two?'12.5':'16')+'px">'+INR(e.amount)+'</div></div>';
+      +'<div style="flex:0 0 auto;color:#1b2a1f;font-weight:600;font-size:'+(two?'12.5':'16')+'px">'+INR(e.amount)+'</div></div>';
   }
   var rows;
   if(!two)rows=items.map(rowHtml).join("");
