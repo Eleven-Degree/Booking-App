@@ -3,25 +3,26 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Eleven Degree">
-<meta name="theme-color" content="#F5F1EA">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" type="image/png" href="icon-192.png">
-<script src="config.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <script>
-/* Hosted copy only: stands in for google.script.run (which exists only inside Apps Script) by sending each call to the web app's JSON route.
-   Same names, same arguments, same results; the rest of the page is unchanged. Nothing is retried here: a save is sent once, and the page's own
-   request ids (see ridP) stop a repeated save from being added twice. */
+/* One file for both places. Inside Apps Script (Classic app) nothing below changes anything. On the hosted copy (GitHub) it adds the home-screen
+   app tags and loads config.js (the web app address), and the next script stands in for google.script.run. The hosted copy is recognised by
+   config.js actually defining ED_API, so Apps Script can never end up using the stand-in. */
+(function(){
+  var inGas=/googleusercontent\.com$/i.test(location.hostname)||!!(window.google&&window.google.script&&window.google.script.run);
+  if(inGas)return;
+  try{var v=document.querySelector('meta[name="viewport"]');if(v)v.setAttribute("content","width=device-width, initial-scale=1, viewport-fit=cover");}catch(e){}
+  document.write('<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Eleven Degree"><meta name="theme-color" content="#F5F1EA"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" href="icon-192.png"><script src="config.js"><\/script>');
+})();
+</script>
+<script>
+/* Hosted copy only: stands in for google.script.run by sending each call to the web app's JSON route. Same names, same arguments, same results; the rest
+   of the page is unchanged. Nothing is retried here: a save is sent once, and the page's own request ids (see ridP) stop a repeated save from being added twice. */
 (function(){
   if(window.google&&window.google.script&&window.google.script.run)return;
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/[^\/]+\/exec$/.test(window.ED_API||""))return; // no config.js: not the hosted copy, so do nothing
   function call(fn,args,ok,fail){
-    var url=window.ED_API||"";
-    if(!/^https:\/\/script\.google\.com\/macros\/s\/[^\/]+\/exec$/.test(url)){setTimeout(function(){fail(new Error("The app address is not set (config.js)."));},0);return;}
+    var url=window.ED_API;
     var done=false;
     function bad(m){if(done)return;done=true;try{fail(new Error(m));}catch(e){}}
     fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({api:"rpc",fn:fn,args:args}),redirect:"follow",credentials:"omit",cache:"no-store"})
@@ -547,7 +548,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-10-b"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-11-a"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -742,10 +743,8 @@ function onData(res,off,stale,silent){
   if(silent){}
   else if(stale){staleBar(true);}
   else if(off){staleBar(false);offlineBar(true,off);}
-  else{staleBar(false);offlineBar(false);setTimeout(function(){if(!drawBad)saveCache(res);},1500);staleShown=false;var kb=0;try{kb=Math.round(JSON.stringify(res).length/1024);}catch(e){}lastPerf={rt:Date.now()-loadT0,srv:res.perf||null,kb:kb};window.__lpn=lastPerf;}
-  var tDraw=Date.now();
+  else{staleBar(false);offlineBar(false);setTimeout(function(){if(!drawBad)saveCache(res);},1500);staleShown=false;}
   try{renderAll();}catch(e){loadFailed("Couldn't draw the page. Tap to try again.",e);}
-  if(window.__lpn){window.__lpn.draw=Date.now()-tDraw;window.__lpn=null;}
   if(reopenTally){var ry=reopenTally;reopenTally=null;try{openStaffTally(ry);}catch(e){}}
 }
 /* A blank page used to be possible: the logo is hidden as soon as data arrives, so a drawing error left nothing on screen.
@@ -2772,16 +2771,7 @@ function toggleMenu(){
     ub.onclick=function(){closeMenu();toggleUtrReq(!UTR_REQ);};p.appendChild(ub);}
   item("⎋","Sign out of this device",function(){confirmDialog("Sign out of this device?\nYou will need your access code to come back.",doSignOut,"Sign out");});
   if(canCancel())item("⎋","Sign out all devices",function(){confirmDialog("Sign out every device?\nEveryone, including you, will need to enter their access code again.",doSignOutAll,"Sign out all");},"dng");
-  if(ROLE==="full"&&lastPerf){var pl=el("div","faint");pl.style.cssText="font-size:11.5px;padding:8px 14px 4px;border-top:1px solid var(--line)";var sv=lastPerf.srv;pl.textContent="Last load: "+(lastPerf.rt/1000).toFixed(1)+" s"+(sv&&sv.cached?" (server copy, "+(sv.total/1000).toFixed(1)+" s)":"")+(sv&&!sv.cached?" (server "+(sv.total/1000).toFixed(1)+" s: sheet "+(sv.grid/1000).toFixed(1)+", bookings "+(sv.stays/1000).toFixed(1)+", other "+(sv.other/1000).toFixed(1)+")"+(sv.gd?" · sheet detail: open "+((sv.gd.open||0)/1000).toFixed(1)+", layout "+((sv.gd.layout||0)/1000).toFixed(1)+", cols "+((sv.gd.cols||0)/1000).toFixed(1)+", lastRow "+((sv.gd.lastRow||0)/1000).toFixed(1)+", read "+((sv.gd.values||0)/1000).toFixed(1)+" ("+(sv.gd.rows||0)+" rows)":""):"");
-    var bd=[],bs=sv&&(sv.build||(!sv.cached?sv:null)); // timing of the build behind this load (this load's own, or the one that made the saved copy)
-    var srvMs=sv?(sv.total||0):0,waitMs=lastPerf.rt;
-    bd.push("Phone: waiting for the server "+(waitMs/1000).toFixed(1)+" s (server itself "+(srvMs/1000).toFixed(1)+" s, so network about "+(Math.max(0,waitMs-srvMs)/1000).toFixed(1)+" s)");
-    if(lastPerf.draw!=null)bd.push("drawing "+(lastPerf.draw/1000).toFixed(1)+" s");
-    if(lastPerf.kb)bd.push("data "+lastPerf.kb+" KB");
-    pl.textContent+="\n"+bd.join(" · ");
-    if(bs&&bs.tabs){var tt=Object.keys(bs.tabs).map(function(k){return [k,bs.tabs[k]];}).sort(function(a,b){return b[1]-a[1];}).slice(0,8).map(function(x){return x[0]+" "+(x[1]/1000).toFixed(1);});pl.textContent+="\nSlowest sheet reads in the last rebuild"+(bs.total?" ("+(bs.total/1000).toFixed(1)+" s)":"")+": "+tt.join(", ");}
-    pl.style.whiteSpace="pre-line";p.appendChild(pl);}
-  if(ROLE==="full"){var le="";try{le=localStorage.getItem("ed-lasterr")||"";}catch(x){}if(le){var le2=el("div","faint");le2.style.cssText="font-size:11.5px;padding:2px 14px 6px;word-break:break-word";le2.textContent="Last error: "+le;p.appendChild(le2);}}
+  if(ROLE==="full"){var le="";try{le=localStorage.getItem("ed-lasterr")||"";}catch(x){}if(le){var le2=el("div","faint");le2.style.cssText="font-size:11.5px;padding:8px 14px 6px;word-break:break-word;border-top:1px solid var(--line)";le2.textContent="Last error: "+le;p.appendChild(le2);}}
   document.body.appendChild(p);
   document.getElementById("menuBtn").setAttribute("aria-expanded","true");
   setTimeout(function(){document.addEventListener("click",menuAway,true);document.addEventListener("keydown",menuKey,true);},0);
