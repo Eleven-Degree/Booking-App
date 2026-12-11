@@ -549,7 +549,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-11-f"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-11-h"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -1154,7 +1154,7 @@ function verifyCard(wk,wt){
   var st=el("div");st.style.cssText="font-weight:600;margin:2px 0 4px";
   var msg=el("div","muted");msg.style.cssText="font-size:13px;margin-bottom:10px";
   var future=wk>today;
-  if(c.state==="verified"){st.textContent="✓ Verified";st.style.color="var(--ok,#2f7d4f)";msg.textContent="Checked "+c.on+" · "+INR(c.total)+" across "+c.count+" item"+(c.count===1?"":"s")+".";}
+  if(c.state==="verified"){st.textContent="✓ Verified";st.style.color="var(--s-available)";msg.textContent="Checked "+c.on+" · "+INR(c.total)+" across "+c.count+" item"+(c.count===1?"":"s")+".";}
   else if(c.state==="changed"){st.textContent="⚠ Changed since verified";st.style.color="#b36b00";msg.textContent="Verified "+c.on+" at "+INR(c.total)+" ("+c.count+" item"+(c.count===1?"":"s")+"), but this week now shows "+INR(wt.total)+" ("+wt.count+"). "+(canManage()?" Check the entries and verify again.":" It will be verified again by the owner.");}
   else{st.textContent="Not verified";msg.textContent=future?"This week hasn't started yet.":(!canManage()?"Not verified yet — the owner verifies each week.":wt.count?"Go through this week's entries, then mark the week as verified.":"Nothing logged this week. You can still mark it verified.");}
   card.appendChild(st);card.appendChild(msg);
@@ -2109,9 +2109,9 @@ function cashCard(){
   condensedCashParts(C).forEach(function(p){
     var r=el("div");r.style.cssText="display:flex;justify-content:space-between;gap:12px;padding:5px 0";
     var lab=el("div","muted");lab.textContent=p.label;if(p.note){var s=el("span","faint");s.style.cssText="font-size:11.5px;margin-left:6px";s.textContent=p.note;lab.appendChild(s);}
-    var val=el("div");val.style.cssText="font-variant-numeric:tabular-nums;white-space:nowrap;flex:0 0 auto";val.textContent=(p.wd||p.sign==="-")?("− "+INR(p.amount)):(p.sign==="+"?("+ "+INR(p.amount)):INR(p.amount));if(p.sign==="-")val.style.color="var(--s-booked-ink,#b4472e)";
+    var val=el("div");val.style.cssText="font-variant-numeric:tabular-nums;white-space:nowrap;flex:0 0 auto";val.textContent=(p.wd||p.sign==="-")?("− "+INR(p.amount)):(p.sign==="+"?("+ "+INR(p.amount)):INR(p.amount));if(p.sign==="-")val.style.color="var(--s-booked)";
     if(p.open){r.style.cursor="pointer";lab.textContent="";lab.appendChild(document.createTextNode(p.label));var s3=el("span","faint");s3.style.cssText="font-size:11.5px;margin-left:6px";s3.textContent=p.note+" ›";lab.appendChild(s3);r.onclick=openOpeningDetail;}
-    if(p.wd){val.style.color="var(--s-booked-ink,#b4472e)";r.style.cursor="pointer";lab.textContent="";lab.appendChild(document.createTextNode("Partner Withdrawals"));var s2=el("span","faint");s2.style.cssText="font-size:11.5px;margin-left:6px";s2.textContent=p.note+" ›";lab.appendChild(s2);r.onclick=openWithdrawals;}
+    if(p.wd){val.style.color="var(--s-booked)";r.style.cursor="pointer";lab.textContent="";lab.appendChild(document.createTextNode("Partner Withdrawals"));var s2=el("span","faint");s2.style.cssText="font-size:11.5px;margin-left:6px";s2.textContent=p.note+" ›";lab.appendChild(s2);r.onclick=openWithdrawals;}
     r.appendChild(lab);r.appendChild(val);c.appendChild(r);
   });
   var tr=el("div");tr.style.cssText="display:flex;justify-content:space-between;gap:12px;font-weight:700;border-top:1px solid var(--line);margin-top:4px;padding-top:9px";
@@ -2689,7 +2689,7 @@ function openGuides(){
   var sub=el("div","muted","Tap a job to see the steps. Each takes under a minute.");sub.style.cssText="font-size:12.5px;margin:2px 0 12px";s.appendChild(sub);
   var grid=el("div");grid.style.cssText="display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px";
   guideList().forEach(function(g){
-    var b=el("button");b.type="button";b.style.cssText="background:var(--card,#fff);border:1px solid var(--line,#e6e2d8);border-radius:14px;padding:14px 6px;text-align:center;cursor:pointer;color:inherit;font:inherit";
+    var b=el("button");b.type="button";b.style.cssText="background:var(--bg);border:1px solid var(--line,#e6e2d8);border-radius:14px;padding:14px 6px;text-align:center;cursor:pointer;color:inherit;font:inherit";
     var i=el("div","",g.ic);i.style.fontSize="24px";var t=el("div","tc",g.t);t.style.cssText="font-size:12.5px;font-weight:600;margin-top:6px;line-height:1.25";b.appendChild(i);b.appendChild(t);
     b.onclick=function(){openGuide(g.id);};grid.appendChild(b);
   });
@@ -2732,7 +2732,7 @@ function openActivityLog(){
   curForm=null;var s=document.getElementById("sheet");s.innerHTML="";s.appendChild(closeX());
   s.appendChild(el("h2","","Activity Log"));
   var sub=el("div","muted","Newest first · the last 90 days · view only");sub.style.cssText="font-size:12.5px;margin:2px 0 12px";s.appendChild(sub);
-  var q=el("input");q.type="search";q.placeholder="Search a name, date or word";q.id="actQ";q.style.cssText="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid var(--line,#e6e2d8);font:inherit;margin-bottom:10px;background:var(--card,#fff);color:inherit";
+  var q=el("input");q.type="search";q.placeholder="Search a name, date or word";q.id="actQ";q.style.cssText="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid var(--line,#e6e2d8);font:inherit;margin-bottom:10px;background:var(--bg);color:inherit";
   q.oninput=function(){actSt.q=q.value;clearTimeout(actTm);actTm=setTimeout(function(){actLoad(true);},350);};s.appendChild(q);
   var chips=el("div");chips.id="actChips";chips.style.cssText="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px";s.appendChild(chips);
   var row=el("div");row.id="actRow";row.style.cssText="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px";s.appendChild(row);
@@ -2740,11 +2740,11 @@ function openActivityLog(){
   actDrawBar();actLoad(true);
   document.getElementById("scrim").hidden=false;s.scrollTop=0;
 }
-function actChip(label,on,fn){var b=el("button",null,label);b.type="button";b.setAttribute("aria-pressed",on?"true":"false");b.style.cssText="padding:6px 12px;border-radius:999px;border:1px solid var(--line,#e6e2d8);font:inherit;font-size:12.5px;cursor:pointer;"+(on?"background:var(--forest,#1f5c3d);color:#fff;border-color:var(--forest,#1f5c3d)":"background:var(--card,#fff);color:inherit");b.onclick=fn;return b;}
+function actChip(label,on,fn){var b=el("button",null,label);b.type="button";b.setAttribute("aria-pressed",on?"true":"false");b.style.cssText="padding:6px 12px;border-radius:999px;border:1px solid var(--line,#e6e2d8);font:inherit;font-size:12.5px;cursor:pointer;"+(on?"background:var(--forest,#1f5c3d);color:var(--bg);border-color:var(--forest,#1f5c3d)":"background:var(--bg);color:inherit");b.onclick=fn;return b;}
 function actDrawBar(){
   var c=document.getElementById("actChips"),r=document.getElementById("actRow");if(!c||!r)return;c.innerHTML="";r.innerHTML="";
   ["","Bookings","Requests","Expenses","Payments","Other"].forEach(function(k){c.appendChild(actChip(k||"All",actSt.kind===k,function(){actSt.kind=k;actDrawBar();actLoad(true);}));});
-  var sel=el("select");sel.style.cssText="padding:7px 10px;border-radius:10px;border:1px solid var(--line,#e6e2d8);font:inherit;font-size:13px;background:var(--card,#fff);color:inherit";
+  var sel=el("select");sel.style.cssText="padding:7px 10px;border-radius:10px;border:1px solid var(--line,#e6e2d8);font:inherit;font-size:13px;background:var(--bg);color:inherit";
   var o0=el("option",null,"Everyone");o0.value="";sel.appendChild(o0);
   actSt.whos.forEach(function(w){if(!w)return;var o=el("option",null,w);o.value=w;if(w===actSt.who)o.selected=true;sel.appendChild(o);});
   sel.onchange=function(){actSt.who=sel.value;actLoad(true);};r.appendChild(sel);
@@ -2804,8 +2804,13 @@ function msCard(s,cnt){
   if(s.st!=="Pending"){
     var st=msSt.held[s.n]||(msSt.held[s.n]={on:!!s.h,from:s.f||(today.slice(0,7)>"2026-12"?today.slice(0,7):"2026-12")});
     var row=el("div");row.style.cssText="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 2px";
-    var lab=el("label");lab.style.cssText="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer";var cb=el("input");cb.type="checkbox";cb.checked=st.on;cb.onchange=function(){st.on=cb.checked;msDraw();};lab.appendChild(cb);lab.appendChild(document.createTextNode("Shabeer Ali holds the dues"));row.appendChild(lab);
-    if(st.on){var mi=el("input");mi.type="month";mi.min="2026-12";mi.value=st.from;mi.style.cssText="padding:6px 8px;border-radius:10px;border:1px solid var(--line,#e6e2d8);font:inherit;font-size:13px;background:var(--card,#fff);color:inherit";mi.onchange=function(){if(mi.value)st.from=mi.value;msDraw();};row.appendChild(el("span","muted","from"));row.appendChild(mi);}
+    var lab=el("label");lab.style.cssText="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer";var cb=el("input");cb.type="checkbox";cb.style.cssText="width:18px;height:18px;margin:0;padding:0;flex:none;accent-color:var(--forest);background:var(--bg)";cb.checked=st.on;cb.onchange=function(){st.on=cb.checked;msDraw();};lab.appendChild(cb);lab.appendChild(document.createTextNode("Shabeer Ali holds the dues"));row.appendChild(lab);
+    if(st.on){var mi=el("select");mi.style.cssText="width:auto;min-width:118px;flex:none;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-family:inherit;font-size:13px";
+      var mo=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],ym=[];for(var yy=2026,mm=12,k=0;k<37;k++){ym.push(yy+"-"+(mm<10?"0":"")+mm);if(++mm>12){mm=1;yy++;}}
+      if(ym.indexOf(st.from)<0)ym.push(st.from);
+      ym.forEach(function(v){var o=el("option",null,mo[parseInt(v.slice(5),10)-1]+" "+v.slice(0,4));o.value=v;mi.appendChild(o);});mi.value=st.from;
+      mi.onchange=function(){if(mi.value)st.from=mi.value;msDraw();};
+      var fr=el("span",null,"from");fr.style.cssText="font:inherit;font-size:13px;color:var(--muted)";row.appendChild(fr);row.appendChild(mi);}
     var changed=(st.on!==!!s.h)||(st.on&&st.from!==s.f);
     if(changed)row.appendChild(msBtn("Save",function(){msCall({action:"setHeld",name:s.n,held:st.on,from:st.from});},"btn primary"));
     c.appendChild(row);
@@ -4019,7 +4024,7 @@ function showConfirmation(key){
     if(!isAgent(b)||b.status!=="Booked"){shareConfText(false);return;}
     // B2B: choose which version to share
     var old=document.getElementById("txtChoice");if(old){old.remove();return;}
-    var pop=el("div");pop.id="txtChoice";pop.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));width:min(350px,calc(100vw - 32px));background:var(--card,#fff);border-radius:16px;box-shadow:0 10px 36px rgba(0,0,0,.4);padding:12px;z-index:99";
+    var pop=el("div");pop.id="txtChoice";pop.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));width:min(350px,calc(100vw - 32px));background:var(--surface);border-radius:16px;box-shadow:0 10px 36px rgba(0,0,0,.4);padding:12px;z-index:99";
     pop.appendChild(el("div","muted","Share text as…")).style.cssText="font-size:12px;margin:0 2px 8px";
     function opt(title,tag,tagBg,lines,internal){
       var o=el("button");o.type="button";o.style.cssText="display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-bottom:8px;background:transparent;color:inherit;font-family:inherit;cursor:pointer";
