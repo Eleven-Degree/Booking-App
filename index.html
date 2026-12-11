@@ -548,7 +548,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-11-a"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-11-b"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -999,7 +999,7 @@ function settlementCard(gross,exp,agency){
   }
   line("Profit",INR(profit));
   line("Shabeer Ali's 20% Commission","− "+INR(commission));
-  line("Agency dues Shabeer Ali holds","+ "+INR(agency));
+  line(acctYM>=SHAB_ONLY_FROM?"Dues Shabeer Ali holds (his bookings)":"Agency dues Shabeer Ali holds","+ "+INR(agency));
   if(sp.auto){
     var pm=shiftMonth(acctYM,-1),pmName=MONTHS[+pm.slice(5,7)-1],cf=sp.carry;
     line(pmName+" close-out carried forward",(cf>=0?"+ ":"− ")+INR(Math.abs(cf)),cf===0?"":(cf>0?"var(--s-available)":"var(--s-booked)"),cf>0?"Shabeer Ali owed Eleven Degree at the end of "+pmName:(cf<0?"Eleven Degree owed Shabeer Ali at the end of "+pmName:"Nothing outstanding from "+pmName));
@@ -1937,12 +1937,16 @@ function openShareExp(ym){openShareImage(expShareBody(ym),".ex-wrap","#faf9f4","
 // Shabeer Ali settlement. From SETTLE_CARRY_FROM on, each month's close-out carries into the next month automatically
 // (nothing is settled monthly). Earlier months keep the old behaviour: the typed "due from last month" figure.
 var SETTLE_CARRY_FROM="2026-11";
+// From this month on, only bookings whose source is "Shabeer Ali Booking" have their dues held by Shabeer Ali: every other agency pays Eleven Degree directly.
+// Earlier months keep the old rule (every agency's dues are held by him), so past close-outs do not change.
+var SHAB_ONLY_FROM="2026-12",SHAB_SOURCE="Shabeer Ali Booking";
+function heldByShab(b,ym){return ym>=SHAB_ONLY_FROM?(b.source===SHAB_SOURCE):isAgent(b);}
 function settleParts(ym,memo){
   memo=memo||{};if(memo[ym])return memo[ym];
   var inMonth=bookings.filter(function(b){return b.status!=="Blocked"&&b.status!=="Available"&&addDays(b.checkOut,-1).slice(0,7)===ym;});
   var gross=0;inMonth.forEach(function(b){gross+=billed(b);});
   var profit=gross-monthExpenses(ym).reduce(function(s,e){return s+(+e.amount||0);},0);
-  var agency=inMonth.filter(function(b){return b.status==="Booked"&&isAgent(b);}).reduce(function(s,b){return s+Math.max(0,balance(b));},0);
+  var agency=inMonth.filter(function(b){return b.status==="Booked"&&heldByShab(b,ym);}).reduce(function(s,b){return s+Math.max(0,balance(b));},0);
   var sm=settlement[ym]||{}, adv=+(sm.advance||0), paidBack=+(sm.paidBack||0), commission=Math.round(profit*0.2);
   var auto=ym>=SETTLE_CARRY_FROM, carry=0, prevDue=0;
   if(auto)carry=settleParts(shiftMonth(ym,-1),memo).closeout;
@@ -1960,7 +1964,7 @@ function acctFigures(ym){
   var dim=new Date(Date.UTC(y,m+1,0)).getUTCDate();
   var monthExp=monthExpenses(ym).reduce(function(s,e){return s+(+e.amount||0);},0);
   var profit=gross-monthExp;
-  var agencyAmt=inMonth.filter(function(b){return b.status==="Booked"&&isAgent(b);}).reduce(function(s,b){return s+Math.max(0,balance(b));},0);
+  var agencyAmt=inMonth.filter(function(b){return b.status==="Booked"&&heldByShab(b,ym);}).reduce(function(s,b){return s+Math.max(0,balance(b));},0);
   var SP=settleParts(ym);
   var adv=SP.adv, prevDue=SP.prevDue, commission=SP.commission, closeout=SP.closeout;
   // Stays and Nights sold follow the villa's actual occupancy in the calendar month: a stay counts for every month it has a night in,
@@ -2107,7 +2111,7 @@ function acctShareBody(ym){
     +stat("Nights sold",String(F.nightsSold),F.occ+"% occupancy")+stat("Expenses",INR(F.monthExp))+stat("Profit",INR(F.profit),"gross − expenses")+stat("Profit after commission",INR(F.profit-F.commission),"profit − 20% commission",2);
   var settle=srow("Profit",INR(F.profit))
     +srow("Shabeer Ali's 20% Commission","− "+INR(F.commission),"#b4472e")
-    +srow("Agency dues Shabeer Ali holds","+ "+INR(F.agencyAmt),"#2f7d4f")
+    +srow(ym>=SHAB_ONLY_FROM?"Dues Shabeer Ali holds (his bookings)":"Agency dues Shabeer Ali holds","+ "+INR(F.agencyAmt),"#2f7d4f")
     +(F.auto?(F.carry?srow(MONTHS[+shiftMonth(ym,-1).slice(5,7)-1]+" close-out carried forward",(F.carry>0?"+ ":"− ")+INR(Math.abs(F.carry)),F.carry>0?"#2f7d4f":"#b4472e"):""):(F.prevDue?srow("Shabeer Ali's due from last month","+ "+INR(F.prevDue),"#2f7d4f"):""))
     +(F.adv?srow(F.auto?"Eleven Degree paid Shabeer Ali":"Advance Eleven Degree paid Shabeer Ali","+ "+INR(F.adv),"#2f7d4f"):"")
     +(F.auto&&F.paidBack?srow("Shabeer Ali paid Eleven Degree","− "+INR(F.paidBack),"#b4472e"):"")
@@ -2614,14 +2618,21 @@ function renderAcct(){
   if(!agKeys.length)agCard.appendChild(el("div","muted","No agent bookings this month — all direct."));
   else{
     var tbl=el("table","tally");var thead=el("tr");["Agency","Stays","Billed","Outstanding"].forEach(function(h,i){thead.appendChild(el("th",i>0?"r":"",h));});tbl.appendChild(thead);
-    var totG=0,totD=0,totN=0;
-    agKeys.sort(function(a,b){return byAgent[b].due-byAgent[a].due;}).forEach(function(k){var a=byAgent[k];totG+=a.gross;totD+=a.due;totN+=a.n;var tr=el("tr");tr.appendChild(el("td","",k));tr.appendChild(el("td","r",String(a.n)));tr.appendChild(el("td","r",INR(a.gross)));var td=el("td","r");if(a.due>0){td.textContent=INR(a.due);td.classList.add("due");}else if(a.pend>0){td.textContent="pending";td.classList.add("pending");}else td.textContent="settled";td.classList.add("tnum");tr.appendChild(td);tbl.appendChild(tr);});
-    var tot=el("tr","tot");tot.appendChild(el("td","","Total"));tot.appendChild(el("td","r",String(totN)));tot.appendChild(el("td","r",INR(totG)));tot.appendChild(el("td","r",INR(totD)));tbl.appendChild(tot);
+    var split=acctYM>=SHAB_ONLY_FROM; // from December: his own bookings settle through him, the other agencies pay us directly
+    function agRows(keys,label){
+      if(!keys.length)return;
+      var totG=0,totD=0,totN=0;
+      if(label){var hr=el("tr");var hc=el("td","",label);hc.colSpan=4;hc.style.cssText="font-weight:700;padding-top:10px";hr.appendChild(hc);tbl.appendChild(hr);}
+      keys.sort(function(a,b){return byAgent[b].due-byAgent[a].due;}).forEach(function(k){var a=byAgent[k];totG+=a.gross;totD+=a.due;totN+=a.n;var tr=el("tr");tr.appendChild(el("td","",k));tr.appendChild(el("td","r",String(a.n)));tr.appendChild(el("td","r",INR(a.gross)));var td=el("td","r");if(a.due>0){td.textContent=INR(a.due);td.classList.add("due");}else if(a.pend>0){td.textContent="pending";td.classList.add("pending");}else td.textContent="settled";td.classList.add("tnum");tr.appendChild(td);tbl.appendChild(tr);});
+      var tot=el("tr","tot");tot.appendChild(el("td","","Total"));tot.appendChild(el("td","r",String(totN)));tot.appendChild(el("td","r",INR(totG)));tot.appendChild(el("td","r",INR(totD)));tbl.appendChild(tot);
+    }
+    if(split){agRows(agKeys.filter(function(k){return k===SHAB_SOURCE;}),"Settle through Shabeer Ali");agRows(agKeys.filter(function(k){return k!==SHAB_SOURCE;}),"Pay us directly");}
+    else agRows(agKeys.slice());
     agCard.appendChild(tbl);
   }
   if(ROLE!=="office")root.appendChild(agCard); // Office: not shown
-  var directDue=inMonth.filter(function(b){return !isAgent(b)&&(balance(b)>0||amountPending(b));});
-  if(directDue.length){var dc=el("div","card");dc.style.marginTop="12px";dc.appendChild(el("h3","","Direct balances outstanding"));var bl=el("div","blist");directDue.forEach(function(b){bl.appendChild(bookingRow(b));});dc.appendChild(bl);root.appendChild(dc);}
+  var directDue=inMonth.filter(function(b){return !heldByShab(b,acctYM)&&(balance(b)>0||amountPending(b));});
+  if(directDue.length){var dc=el("div","card");dc.style.marginTop="12px";dc.appendChild(el("h3","","Direct balances outstanding"));if(acctYM>=SHAB_ONLY_FROM){var dn=el("div","faint","Includes agencies that now pay us directly.");dn.style.cssText="font-size:12px;margin:-4px 0 8px";dc.appendChild(dn);}var bl=el("div","blist");directDue.forEach(function(b){bl.appendChild(bookingRow(b));});dc.appendChild(bl);root.appendChild(dc);}
 }
 
 /* FORM */
