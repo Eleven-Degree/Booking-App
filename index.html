@@ -398,7 +398,8 @@ body.v2 .seg button[aria-pressed="true"]{background:var(--surface);color:var(--f
   google.script.run.withSuccessHandler(function(r){E.done=true;E.res=r;if(E.cb)E.cb();}).withFailureHandler(function(e){E.done=true;E.err=e||true;if(E.cb)E.cb();}).getBookings(String(o.c),false);
 }catch(e){}})();
 </script><script>
-var AGENCIES=["Direct Booking","Circuit India","Chennai Travel Agent","Plan Your Resorts","Trip Advisor","Shabeer Ali Booking"];
+var AGENCIES_SEED=["Direct Booking","Shabeer Ali Booking","Circuit India","Trip With Shinu","Book My Vacation","Chennai Travel Agent","Velvet Royal Travel Agents","Southern Holidays LLP","Plan Your Resorts","Trip Advisor","Wayanadan Traveller","Travel Dude Travel Company","Kraft Your Trip","Boss Luxury Drive","Fools n Dreamers"]; // used only until the server sends the real list (the Sources tab)
+var SOURCES=[]; // [{n:name, st:"Active"|"Pending", h:1 if Shabeer Ali holds the dues, f:"YYYY-MM" from when, a:[merged spellings]}]
 var PAYMODES=["","Cash","UPI","UPI+Cash"], ADVMODES=["Cash","UPI","UPI+Cash"];
 var MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
 var statusClass={"Booked":"Booked","In-House Booking":"InHouse","Discount":"Discount","Blocked":"Blocked","Available":"Available"};
@@ -548,7 +549,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-11-c"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-11-d"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -733,7 +734,7 @@ function onData(res,off,stale,silent){
   var ov=document.getElementById("loginOverlay");if(ov)ov.remove();
   drawBad=false;
   var okDates=/^\d{4}-\d{2}-\d{2}$/;var rawN=(res.bookings||[]).length;bookings=(res.bookings||[]).filter(function(b){return b&&okDates.test(String(b.checkIn||""))&&okDates.test(String(b.checkOut||""))&&b.checkOut>b.checkIn;});if(bookings.length<rawN)noteErr("dropped "+(rawN-bookings.length)+" booking(s) with bad dates");
-  tentative=(ROLEOK(res)?res.tentative:[])||[]; cancellations=res.cancellations||[]; expenses=res.expenses||[]; settlement=res.settlement||{}; amenities=res.amenities||{};waSent=res.waSent||{}; guestExpenses=res.guestExpenses||[]; partnerWithdrawals=res.partnerWithdrawals||[]; shabPayments=res.shabPayments||[]; if(res.partners&&res.partners.length)PARTNER_LIST=res.partners; guestChecks=res.guestExpenseChecks||{}; staffAdv=res.staffAdvances||[]; staffTallies=res.staffTallies||{}; opening=res.opening||null; today=res.today; minDate=res.minDate; maxDate=res.maxDate;
+  tentative=(ROLEOK(res)?res.tentative:[])||[]; cancellations=res.cancellations||[]; expenses=res.expenses||[]; settlement=res.settlement||{}; amenities=res.amenities||{};waSent=res.waSent||{}; guestExpenses=res.guestExpenses||[]; partnerWithdrawals=res.partnerWithdrawals||[]; shabPayments=res.shabPayments||[];SOURCES=res.sources||[]; if(res.partners&&res.partners.length)PARTNER_LIST=res.partners; guestChecks=res.guestExpenseChecks||{}; staffAdv=res.staffAdvances||[]; staffTallies=res.staffTallies||{}; opening=res.opening||null; today=res.today; minDate=res.minDate; maxDate=res.maxDate;
   if(!calYM){calYM=today.slice(0,7);acctYM=today.slice(0,7);expYM=today.slice(0,7);payYM=today.slice(0,7);gexpWK=weekStartOf(today);}
   UTR_REQ=res.utrRequired!==false;ROLE=res.role||"full";ME=res.me||"";updInfo=res.updSent||null;applyRole();
   rememberName(res.name||"");
@@ -999,7 +1000,7 @@ function settlementCard(gross,exp,agency){
   }
   line("Profit",INR(profit));
   line("Shabeer Ali's 20% Commission","− "+INR(commission));
-  line(acctYM>=SHAB_ONLY_FROM?"Dues Shabeer Ali holds (his bookings)":"Agency dues Shabeer Ali holds","+ "+INR(agency));
+  line(acctYM>=SHAB_ONLY_FROM?"Dues Shabeer Ali holds (from bookings)":"Agency dues Shabeer Ali holds","+ "+INR(agency));
   if(sp.auto){
     var pm=shiftMonth(acctYM,-1),pmName=MONTHS[+pm.slice(5,7)-1],cf=sp.carry;
     line(pmName+" close-out carried forward",(cf>=0?"+ ":"− ")+INR(Math.abs(cf)),cf===0?"":(cf>0?"var(--s-available)":"var(--s-booked)"),cf>0?"Shabeer Ali owed Eleven Degree at the end of "+pmName:(cf<0?"Eleven Degree owed Shabeer Ali at the end of "+pmName:"Nothing outstanding from "+pmName));
@@ -1940,7 +1941,11 @@ var SETTLE_CARRY_FROM="2026-11";
 // From this month on, only bookings whose source is "Shabeer Ali Booking" have their dues held by Shabeer Ali: every other agency pays Eleven Degree directly.
 // Earlier months keep the old rule (every agency's dues are held by him), so past close-outs do not change.
 var SHAB_ONLY_FROM="2026-12",SHAB_SOURCE="Shabeer Ali Booking";
-function heldByShab(b,ym){return ym>=SHAB_ONLY_FROM?(b.source===SHAB_SOURCE):isAgent(b);}
+function srcNorm(s){return String(s==null?"":s).toLowerCase().replace(/&/g," and ").replace(/[^a-z0-9]+/g," ").trim().split(" ").map(function(t){return t==="n"?"and":t;}).join("");} // "Fools & Dreamers" = "fools n dreamers"
+function srcInfo(name){var k=srcNorm(name);if(!k)return null;var i,j;for(i=0;i<SOURCES.length;i++)if(srcNorm(SOURCES[i].n)===k)return SOURCES[i];for(i=0;i<SOURCES.length;i++)for(j=0;j<(SOURCES[i].a||[]).length;j++)if(srcNorm(SOURCES[i].a[j])===k)return SOURCES[i];return null;}
+// From December 2026 an agency settles through Shabeer Ali only if it is ticked "Shabeer Ali holds the dues" in Manage sources (Shabeer Ali Booking always is), from the month set there.
+function heldSrc(name,ym){var i=srcInfo(name);if(!i)return !SOURCES.length&&name===SHAB_SOURCE;return !!(i.h&&ym>=(i.f||SHAB_ONLY_FROM));}
+function heldByShab(b,ym){return ym>=SHAB_ONLY_FROM?heldSrc(b.source,ym):isAgent(b);}
 function settleParts(ym,memo){
   memo=memo||{};if(memo[ym])return memo[ym];
   var inMonth=bookings.filter(function(b){return b.status!=="Blocked"&&b.status!=="Available"&&addDays(b.checkOut,-1).slice(0,7)===ym;});
@@ -2111,7 +2116,7 @@ function acctShareBody(ym){
     +stat("Nights sold",String(F.nightsSold),F.occ+"% occupancy")+stat("Expenses",INR(F.monthExp))+stat("Profit",INR(F.profit),"gross − expenses")+stat("Profit after commission",INR(F.profit-F.commission),"profit − 20% commission",2);
   var settle=srow("Profit",INR(F.profit))
     +srow("Shabeer Ali's 20% Commission","− "+INR(F.commission),"#b4472e")
-    +srow(ym>=SHAB_ONLY_FROM?"Dues Shabeer Ali holds (his bookings)":"Agency dues Shabeer Ali holds","+ "+INR(F.agencyAmt),"#2f7d4f")
+    +srow(ym>=SHAB_ONLY_FROM?"Dues Shabeer Ali holds (from bookings)":"Agency dues Shabeer Ali holds","+ "+INR(F.agencyAmt),"#2f7d4f")
     +(F.auto?(F.carry?srow(MONTHS[+shiftMonth(ym,-1).slice(5,7)-1]+" close-out carried forward",(F.carry>0?"+ ":"− ")+INR(Math.abs(F.carry)),F.carry>0?"#2f7d4f":"#b4472e"):""):(F.prevDue?srow("Shabeer Ali's due from last month","+ "+INR(F.prevDue),"#2f7d4f"):""))
     +(F.adv?srow(F.auto?"Eleven Degree paid Shabeer Ali":"Advance Eleven Degree paid Shabeer Ali","+ "+INR(F.adv),"#2f7d4f"):"")
     +(F.auto&&F.paidBack?srow("Shabeer Ali paid Eleven Degree","− "+INR(F.paidBack),"#b4472e"):"")
@@ -2626,7 +2631,7 @@ function renderAcct(){
       keys.sort(function(a,b){return byAgent[b].due-byAgent[a].due;}).forEach(function(k){var a=byAgent[k];totG+=a.gross;totD+=a.due;totN+=a.n;var tr=el("tr");tr.appendChild(el("td","",k));tr.appendChild(el("td","r",String(a.n)));tr.appendChild(el("td","r",INR(a.gross)));var td=el("td","r");if(a.due>0){td.textContent=INR(a.due);td.classList.add("due");}else if(a.pend>0){td.textContent="pending";td.classList.add("pending");}else td.textContent="settled";td.classList.add("tnum");tr.appendChild(td);tbl.appendChild(tr);});
       var tot=el("tr","tot");tot.appendChild(el("td","","Total"));tot.appendChild(el("td","r",String(totN)));tot.appendChild(el("td","r",INR(totG)));tot.appendChild(el("td","r",INR(totD)));tbl.appendChild(tot);
     }
-    if(split){agRows(agKeys.filter(function(k){return k===SHAB_SOURCE;}),"Settle through Shabeer Ali");agRows(agKeys.filter(function(k){return k!==SHAB_SOURCE;}),"Pay us directly");}
+    if(split){agRows(agKeys.filter(function(k){return heldSrc(k,acctYM);}),"Settle through Shabeer Ali");agRows(agKeys.filter(function(k){return !heldSrc(k,acctYM);}),"Pay us directly");}
     else agRows(agKeys.slice());
     agCard.appendChild(tbl);
   }
@@ -2752,6 +2757,59 @@ function actDrawList(){
   else if(actSt.entries.length<actSt.total){var m=el("button","btn","Load older ("+(actSt.total-actSt.entries.length)+" more)");m.type="button";m.style.cssText="width:100%;margin:6px 0";m.onclick=function(){actLoad(false);};box.appendChild(m);}
   else if(actSt.entries.length)box.appendChild(el("div","muted","That is everything in the last 90 days."));
 }
+/* ---------- Manage sources (Lijo and Vishak only): the agency list behind the Booking source drop-down ---------- */
+var msSt=null;
+function msCall(p){srvRun("manageSource",[p,AUTH],function(res){if(res&&res.ok){SOURCES=res.sources||SOURCES;msSt.open="";msSt.err="";toast("Saved");msDraw();load();}else{msSt.err=(res&&res.error)||"Couldn't save.";msDraw();}},function(m){msSt.err=m;msDraw();});}
+function openManageSources(){
+  if(!(ROLE==="full"&&canEdit()))return;
+  msSt={open:"",err:"",held:{}};
+  curForm=null;var s=document.getElementById("sheet");s.innerHTML="";s.appendChild(closeX());
+  s.appendChild(el("h2","","Manage sources"));
+  var sub=el("div","muted","The agencies in the Booking source list. Names Office adds wait here for your approval.");sub.style.cssText="font-size:12.5px;margin:2px 0 12px";s.appendChild(sub);
+  var box=el("div");box.id="msBox";s.appendChild(box);
+  msDraw();document.getElementById("scrim").hidden=false;s.scrollTop=0;
+}
+function msBtn(label,fn,cls){var b=el("button",cls||"btn",label);b.type="button";b.style.cssText="padding:6px 12px;font-size:13px;min-width:0;flex:none";b.onclick=fn;return b;}
+function msCard(s,cnt){
+  var c=el("div","card");c.style.cssText="margin:0 0 8px;padding:11px 13px";
+  var h=el("div");h.style.cssText="display:flex;justify-content:space-between;gap:10px;align-items:baseline";
+  var t=el("b",null,s.n);t.style.cssText="font-size:14px;min-width:0;overflow-wrap:anywhere";h.appendChild(t);
+  var n=cnt[s.n]||0;var r=el("span","muted",srcFixed(s.n)?"Fixed":(n+(n===1?" stay":" stays")));r.style.cssText="font-size:12.5px;white-space:nowrap";h.appendChild(r);c.appendChild(h);
+  if(s.st==="Pending"){var pd=el("div","muted","Added by "+(s.by||"Office")+(s.on?" · "+s.on:"")+" — not in the drop-down yet");pd.style.cssText="font-size:12.5px;margin:3px 0 6px";c.appendChild(pd);}
+  if(s.a&&s.a.length){var al=el("div","faint","Also known as: "+s.a.join(", "));al.style.cssText="font-size:12px;margin:3px 0";c.appendChild(al);}
+  if(srcFixed(s.n)){var fx=el("div","muted",s.n===SHAB_SOURCE?"Shabeer Ali holds the dues — always, from December 2026":"Pays Eleven Degree directly");fx.style.cssText="font-size:12.5px;margin-top:6px";c.appendChild(fx);
+    c.appendChild(msMergeNote());return c;}
+  if(s.st!=="Pending"){
+    var st=msSt.held[s.n]||(msSt.held[s.n]={on:!!s.h,from:s.f||(today.slice(0,7)>"2026-12"?today.slice(0,7):"2026-12")});
+    var row=el("div");row.style.cssText="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 2px";
+    var lab=el("label");lab.style.cssText="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer";var cb=el("input");cb.type="checkbox";cb.checked=st.on;cb.onchange=function(){st.on=cb.checked;msDraw();};lab.appendChild(cb);lab.appendChild(document.createTextNode("Shabeer Ali holds the dues"));row.appendChild(lab);
+    if(st.on){var mi=el("input");mi.type="month";mi.min="2026-12";mi.value=st.from;mi.style.cssText="padding:6px 8px;border-radius:10px;border:1px solid var(--line,#e6e2d8);font:inherit;font-size:13px;background:var(--card,#fff);color:inherit";mi.onchange=function(){if(mi.value)st.from=mi.value;msDraw();};row.appendChild(el("span","muted","from"));row.appendChild(mi);}
+    var changed=(st.on!==!!s.h)||(st.on&&st.from!==s.f);
+    if(changed)row.appendChild(msBtn("Save",function(){msCall({action:"setHeld",name:s.n,held:st.on,from:st.from});},"btn primary"));
+    c.appendChild(row);
+    if(st.on&&!changed){var nt=el("div","faint","Settles through Shabeer Ali for stays ending in "+st.from+" and later.");nt.style.cssText="font-size:12px;margin-top:2px";c.appendChild(nt);}
+  }
+  var ac=el("div");ac.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px";
+  if(s.st==="Pending")ac.appendChild(msBtn("Approve",function(){msCall({action:"approve",name:s.n});},"btn primary"));
+  ac.appendChild(msBtn("Rename",function(){msSt.open=msSt.open===s.n+"|rename"?"":s.n+"|rename";msDraw();}));
+  ac.appendChild(msBtn("Merge into…",function(){msSt.open=msSt.open===s.n+"|merge"?"":s.n+"|merge";msDraw();}));
+  c.appendChild(ac);
+  if(msSt.open===s.n+"|rename"){var pn=el("div");pn.style.cssText="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap";var ri=el("input");ri.type="text";ri.value=s.n;ri.style.cssText="flex:1;min-width:140px";pn.appendChild(ri);pn.appendChild(msBtn("Save name",function(){msCall({action:"rename",name:s.n,newName:ri.value});},"btn primary"));c.appendChild(pn);var rn=el("div","faint","Old bookings under the previous name are shown under the new one.");rn.style.cssText="font-size:12px;margin-top:4px";c.appendChild(rn);}
+  if(msSt.open===s.n+"|merge"){var pm=el("div");pm.style.cssText="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap";var ms=el("select");ms.style.cssText="flex:1;min-width:140px";SOURCES.filter(function(x){return x.st!=="Pending"&&x.n!==s.n;}).forEach(function(x){var o=el("option",null,x.n);o.value=x.n;ms.appendChild(o);});pm.appendChild(ms);pm.appendChild(msBtn("Merge",function(){msCall({action:"merge",name:s.n,into:ms.value});},"btn primary"));c.appendChild(pm);var mn=el("div","faint","Use this for a spelling mistake: “"+s.n+"” will be shown and settled as the name you pick. Nothing in the sheet is rewritten.");mn.style.cssText="font-size:12px;margin-top:4px";c.appendChild(mn);}
+  return c;
+}
+function msMergeNote(){var d=el("div","faint","Cannot be renamed or merged away. A mistyped spelling can be merged into it from that name's own card.");d.style.cssText="font-size:12px;margin-top:6px";return d;}
+function msDraw(){
+  var box=document.getElementById("msBox");if(!box||!msSt)return;box.innerHTML="";
+  if(msSt.err){var e=el("div","err",msSt.err);e.style.display="block";box.appendChild(e);}
+  var cnt=srcCounts(),pend=SOURCES.filter(function(x){return x.st==="Pending";}),act=SOURCES.filter(function(x){return x.st!=="Pending";});
+  var order=srcOptions();act.sort(function(a,b){return order.indexOf(a.n)-order.indexOf(b.n);});
+  if(pend.length){var h1=el("h3","","Waiting for your approval");h1.style.margin="4px 0 8px";box.appendChild(h1);pend.forEach(function(x){box.appendChild(msCard(x,cnt));});}
+  var h2=el("h3","","Sources");h2.style.margin="14px 0 8px";box.appendChild(h2);
+  act.forEach(function(x){box.appendChild(msCard(x,cnt));});
+  var ad=el("div","card");ad.style.cssText="margin:12px 0 0;padding:11px 13px";ad.appendChild(el("b","","Add an agency"));
+  var ar=el("div");ar.style.cssText="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap";var ai=el("input");ai.type="text";ai.placeholder="Agency name";ai.style.cssText="flex:1;min-width:140px";ar.appendChild(ai);ar.appendChild(msBtn("Add",function(){msCall({action:"add",newName:ai.value});},"btn primary"));ad.appendChild(ar);box.appendChild(ad);
+}
 /* MENU (name circle, top right): manual, day/night, sign out */
 var NAME_="";
 function roleLabel(){return ROLE==="staff"?"Staff":(ROLE==="office"?"Office":"Partner");}
@@ -2767,6 +2825,7 @@ function toggleMenu(){
   function item(icon,label,fn,cls){var b=el("button",cls||"");b.type="button";b.setAttribute("role","menuitem");b.appendChild(el("span","mi",icon));b.appendChild(document.createTextNode(label));b.onclick=function(){closeMenu();fn();};p.appendChild(b);}
   if(ROLE==="office"||(ROLE==="full"&&canManage()&&canEdit()))item("📖","Quick Guides",openGuides);
   if(ROLE==="full"&&canEdit())item("📜","Activity Log",openActivityLog);
+  if(ROLE==="full"&&canEdit()){var pn=SOURCES.filter(function(x){return x.st==="Pending";}).length;item("🏷️","Manage sources"+(pn?" ("+pn+" waiting)":""),openManageSources);}
   if(ROLE!=="staff")item("?","User manual",openManual);
   item("◐","Day / Night",toggleTheme);
   {var nb=el("button","");nb.type="button";nb.setAttribute("role","menuitemcheckbox");nb.setAttribute("aria-checked",v2pref()?"true":"false");nb.appendChild(el("span","mi","✨"));nb.appendChild(document.createTextNode("New look (beta)"));
@@ -3147,7 +3206,32 @@ function phoneField(label,d){ // one row per number (rare to need a 2nd/3rd): co
   draw();return f;}
 var PHONE_MSG="Check the phone number: India needs 10 digits. For another country pick its code or start with +.";
 function selectField(label,opts,val,on){var f=el("div","field");f.appendChild(labelEl(label));var sel=el("select");opts.forEach(function(o){var op=el("option",null,o);op.value=o;if(o===val)op.selected=true;sel.appendChild(op);});sel.onchange=function(){on(sel.value);};f.appendChild(sel);return f;}
-function sourceField(d){var f=el("div","field");f.appendChild(labelEl("Booking source"));var isCustom=d.source&&AGENCIES.indexOf(d.source)<0;var showCustom=isCustom||d._other;var sel=el("select");AGENCIES.forEach(function(o){var op=el("option",null,o);op.value=o;if(!showCustom&&o===d.source)op.selected=true;sel.appendChild(op);});var oth=el("option",null,"Other (type a name)…");oth.value="__other__";if(showCustom)oth.selected=true;sel.appendChild(oth);sel.onchange=function(){if(sel.value==="__other__"){d._other=true;d.source="";}else{d._other=false;d.source=sel.value;}renderForm();};f.appendChild(sel);if(showCustom){var ci=el("input");ci.type="text";ci.placeholder="Agency name";ci.value=d.source||"";ci.style.marginTop="8px";ci.oninput=function(){d.source=ci.value;};f.appendChild(ci);}return f;}
+function srcCounts(){var c={};bookings.forEach(function(b){if(b.status==="Booked"&&b.source){var i=srcInfo(b.source),k=i?i.n:b.source;c[k]=(c[k]||0)+1;}});return c;}
+function srcFixed(n){return n==="Direct Booking"||n===SHAB_SOURCE;}
+function srcOptions(){ // Direct Booking and Shabeer Ali Booking first, then the agencies we have booked most
+  var names=SOURCES.length?SOURCES.filter(function(x){return x.st!=="Pending";}).map(function(x){return x.n;}):AGENCIES_SEED.slice(),cnt=srcCounts();
+  var rest=names.filter(function(n){return !srcFixed(n);}).sort(function(a,b){return (cnt[b]||0)-(cnt[a]||0)||(a<b?-1:1);});
+  return ["Direct Booking",SHAB_SOURCE].concat(rest);
+}
+function lev(a,b){var m=a.length,n=b.length,p=[],i,j;if(!m)return n;if(!n)return m;for(j=0;j<=n;j++)p[j]=j;for(i=1;i<=m;i++){var prev=p[0];p[0]=i;for(j=1;j<=n;j++){var tmp=p[j];p[j]=Math.min(p[j]+1,p[j-1]+1,prev+(a.charAt(i-1)===b.charAt(j-1)?0:1));prev=tmp;}}return p[n];}
+function srcNear(v){ // {n,exact} when the typed name matches or nearly matches a listed agency
+  var k=srcNorm(v);if(k.length<3)return null;var best=null,bd=99;
+  SOURCES.forEach(function(s){if(s.st==="Pending")return;[s.n].concat(s.a||[]).forEach(function(nm){var t=srcNorm(nm);if(!t)return;
+    if(t===k){best={n:s.n,exact:true};bd=-1;return;}
+    if(bd<0)return;
+    var d=lev(k,t),lim=t.length<=6?1:2,cont=Math.min(k.length,t.length)>=6&&(k.indexOf(t)>=0||t.indexOf(k)>=0);
+    if((d<=lim||cont)&&(cont?1:d)<bd){bd=cont?1:d;best={n:s.n,exact:false};}
+  });});
+  return best;
+}
+function sourceField(d){var f=el("div","field");f.appendChild(labelEl("Booking source"));var opts=srcOptions();var isCustom=d.source&&opts.indexOf(d.source)<0;var showCustom=isCustom||d._other;if(d._srcOrig===undefined)d._srcOrig=d.source||"";var sel=el("select");opts.forEach(function(o){var op=el("option",null,o);op.value=o;if(!showCustom&&o===d.source)op.selected=true;sel.appendChild(op);});var oth=el("option",null,"Other (type a name)…");oth.value="__other__";if(showCustom)oth.selected=true;sel.appendChild(oth);sel.onchange=function(){if(sel.value==="__other__"){d._other=true;d.source="";}else{d._other=false;d.source=sel.value;}renderForm();};f.appendChild(sel);
+  if(showCustom){var ci=el("input");ci.type="text";ci.placeholder="Agency name";ci.value=d.source||"";ci.style.marginTop="8px";var hint=el("div","faint");hint.style.cssText="font-size:12.5px;margin-top:6px;line-height:1.4";
+    var upd=function(){hint.innerHTML="";var v=ci.value.replace(/\s+/g," ").trim();if(!v||srcNorm(v)===srcNorm(d._srcOrig))return;var m=srcNear(v);
+      if(m&&m.exact){if(m.n!==v)hint.textContent="Already in the list as “"+m.n+"” — it will be saved with that name.";}
+      else if(m){hint.appendChild(document.createTextNode("Did you mean “"+m.n+"”? "));var u=el("button","btn","Use “"+m.n+"”");u.type="button";u.style.cssText="padding:5px 11px;font-size:12.5px;min-width:0;flex:none;margin-top:4px";u.onclick=function(){d._other=false;d.source=m.n;renderForm();};hint.appendChild(u);}
+      else hint.textContent=(ROLE==="office"?"New agency — it joins the list once a managing partner approves it.":"New agency — it is added to the list when you save.");};
+    ci.oninput=function(){d.source=ci.value;upd();};f.appendChild(ci);f.appendChild(hint);upd();}
+  return f;}
 /* inline validation: message sits right under the field, which is scrolled into view */
 function clearFieldErrs(){document.querySelectorAll("#sheet .ferr").forEach(function(n){n.remove();});document.querySelectorAll("#sheet .field.bad").forEach(function(n){n.classList.remove("bad");});var e=document.getElementById("formErr");if(e){e.textContent="";e.classList.remove("show");}}
 function fieldErr(label,msg){
