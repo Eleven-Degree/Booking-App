@@ -549,7 +549,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-11-d"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-11-e"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -1646,9 +1646,31 @@ function waControl(b){
 /* RETURNING GUEST: earlier chargeable stays with the same phone number (last 10 digits). The server sends b.prior (a count) to every role;
    Partner and Office also hold all bookings, so they can open the list of those stays. Staff see the tag only. */
 function phoneKey10(c){var d=String(c||"").replace(/\D/g,"");return d.length>=10?d.slice(-10):"";}
-function priorStays(b){
-  var k=phoneKey10(b.contact);if(!k||ROLE==="staff")return [];
-  return bookings.filter(function(o){return o!==b&&isChargeable(o)&&o.status!=="Blocked"&&o.checkOut<=b.checkIn&&phoneKey10(o.contact)===k;}).sort(function(a,c){return a.checkIn<c.checkIn?1:-1;});
+function phoneKeys10(c){return phoneList(c).map(phoneKey10).filter(Boolean);} // every number in the contact field (a guest may have two or three)
+function earlierStays(contact,checkIn,skipCheckIn){ // earlier paid/discounted stays that share any phone number, newest first
+  var ks=phoneKeys10(contact);if(!ks.length||ROLE==="staff")return [];var by=checkIn||"9999-12-31";
+  return bookings.filter(function(o){return o.checkIn!==skipCheckIn&&isChargeable(o)&&o.status!=="Blocked"&&o.checkOut<=by&&phoneKeys10(o.contact).some(function(k){return ks.indexOf(k)>=0;});}).sort(function(a,c){return a.checkIn<c.checkIn?1:-1;});
+}
+function priorStays(b){return earlierStays(b.contact,b.checkIn,b.checkIn);}
+/* Returning-guest panel inside the booking form (Lijo, Vishak and Office): shows as soon as a phone number matches earlier stays. Matched by phone only, never by name. */
+var retOpen=false;
+function retDraw(d){
+  var p=document.getElementById("retPanel");if(!p||!d)return;p.innerHTML="";
+  var list=earlierStays(d.contact,d.checkIn,editingKey);if(!list.length)return;
+  var paid=function(o){return (+o.advance||0)+(+o.final||0);},tn=0,tp=0;list.forEach(function(o){tn+=nights(o.checkIn,o.checkOut);tp+=paid(o);});
+  var box=el("div");box.style.cssText="border:1px solid var(--s-inhouse);background:var(--s-inhouse-bg);color:var(--s-inhouse);border-radius:12px;padding:10px 12px;margin:0 0 14px";
+  var h=el("div",null,"↻ Returning guest · "+list.length+" earlier stay"+(list.length===1?"":"s"));h.style.cssText="font-weight:700;font-size:13.5px";box.appendChild(h);
+  var last=list[0],sub=el("div",null,"Last stay "+fmtRange(last.checkIn,last.checkOut)+" "+last.checkOut.slice(0,4)+" · "+tn+" night"+(tn===1?"":"s")+" in all"+(tp>0?" · "+INR(tp)+" paid in all":""));sub.style.cssText="font-size:12px;margin:2px 0 6px";box.appendChild(sub);
+  var shown=retOpen?list:list.slice(0,4);
+  shown.forEach(function(o){
+    var r=el("div");r.style.cssText="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink)";
+    var l=el("div");l.style.minWidth="0";var a=el("div",null,fmtRange(o.checkIn,o.checkOut)+" "+o.checkIn.slice(0,4));a.style.fontWeight="600";l.appendChild(a);
+    var meta=[];if(o.source&&o.source!=="Direct Booking")meta.push(sourceLabel(o));var n=nights(o.checkIn,o.checkOut);meta.push(n+" night"+(n===1?"":"s"));
+    var m=el("div","muted",meta.join(" · "));m.style.fontSize="11.5px";l.appendChild(m);r.appendChild(l);
+    var pr=paid(o),rt=el("div",null,pr>0?INR(pr):"—");rt.style.cssText="white-space:nowrap;font-weight:600";r.appendChild(rt);box.appendChild(r);
+  });
+  if(list.length>4){var tg=el("button",null,retOpen?"Show fewer":"Show all "+list.length);tg.type="button";tg.style.cssText="margin-top:6px;background:none;border:none;color:inherit;font:inherit;font-size:12.5px;font-weight:600;padding:2px 0;text-decoration:underline;cursor:pointer";tg.onclick=function(){retOpen=!retOpen;retDraw(d);};box.appendChild(tg);}
+  p.appendChild(box);
 }
 function priorCount(b){return ROLE==="staff"?(+b.prior||0):(b.prior!=null?+b.prior||0:priorStays(b).length);}
 function retBadge(b,host){
@@ -2993,7 +3015,7 @@ function renderForm(){
   if(d.tentativeId){var tnote=el("div","muted");tnote.style.cssText="font-size:12.5px;margin:-8px 0 12px;color:var(--accent-ink,inherit)";tnote.textContent="From a tentative enquiry"+(+d.advance>0?" — the "+INR(d.advance)+" token carries over as the advance.":".");s.appendChild(tnote);}
   var err=el("div","err");err.id="formErr";s.appendChild(err);
   var r2=el("div","row2");
-  r2.appendChild(inputField("Check-in","date",d.checkIn,function(v){d.checkIn=v;if(d.checkOut<=v)d.checkOut=addDays(v,1);renderBal();}));
+  r2.appendChild(inputField("Check-in","date",d.checkIn,function(v){d.checkIn=v;if(d.checkOut<=v)d.checkOut=addDays(v,1);renderBal();retDraw(d);}));
   r2.appendChild(inputField("Check-out","date",d.checkOut,function(v){d.checkOut=v;renderBal();}));
   s.appendChild(r2);
   var nn=el("div","muted");nn.id="nightsNote";nn.style.cssText="font-size:12.5px;margin:-6px 0 12px";s.appendChild(nn);
@@ -3003,7 +3025,7 @@ function renderForm(){
   if(d.status!=="Blocked"){
     if(d.status==="Booked"){s.appendChild(sourceField(d));}
     s.appendChild(nameField("Guest name",d.guestName,function(v){d.guestName=v;}));
-    s.appendChild(phoneField("Contact number",d));
+    s.appendChild(phoneField("Contact number",d));var rp=el("div");rp.id="retPanel";s.appendChild(rp);retOpen=false;retDraw(d);
     var compOn=d.status==="In-House Booking"&&!!d.comp;
     s.appendChild(guestsSection(d,compOn));
     if(d.status==="In-House Booking"){
@@ -3184,7 +3206,7 @@ function phoneField(label,d){ // one row per number (rare to need a 2nd/3rd): co
   var f=el("div","field");f.appendChild(labelEl(label));var box=el("div");f.appendChild(box);
   var rows=phoneList(d.contact).map(function(p){var q=phoneParse(p);return q.ok&&!q.empty?{cc:q.cc,text:q.nat}:{cc:DEFAULT_CC,text:p};});
   if(!rows.length)rows=[{cc:DEFAULT_CC,text:""}];
-  function sync(){d.contact=rows.map(function(r){var t=(r.text||"").trim();if(!t)return "";var q=phoneParse(t,r.cc);return q.ok?q.full:"x:"+t;}).filter(Boolean).join(", ");}
+  function sync(){d.contact=rows.map(function(r){var t=(r.text||"").trim();if(!t)return "";var q=phoneParse(t,r.cc);return q.ok?q.full:"x:"+t;}).filter(Boolean).join(", ");retDraw(d);}
   function fullLabels(sel,on){Array.prototype.forEach.call(sel.options,function(o){o.textContent=on&&o.dataset.name?(o.dataset.flag?o.dataset.flag+" ":"")+o.value+"  "+o.dataset.name:o.dataset.short;});}
   function draw(){box.innerHTML="";rows.forEach(function(r,idx){
     var row=el("div");row.style.cssText="display:flex;gap:8px;align-items:center;"+(idx?"margin-top:8px":"");
