@@ -281,7 +281,7 @@ table.tally tr.tot td{font-weight:700;border-bottom:none;border-top:2px solid va
 /* request badge on the Bookings tab */
 .tab{position:relative}
 .reqbadge{position:absolute;top:-4px;right:-3px;background:var(--s-booked);color:#fff;border-radius:10px;font-size:10.5px;font-weight:700;padding:0 6px;line-height:17px;min-width:17px;text-align:center}
-/* ===== NEW LOOK (beta): everything below applies only while <body class="v2"> (Vishak, switched on from the avatar menu) ===== */
+/* ===== NEW LOOK (beta): everything below applies only while <body class="v2"> (the only look) ===== */
 body.v2{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 body.v2 header{background:var(--bg);border-bottom:0}
 body.v2 .bar{padding-block:10px}
@@ -549,7 +549,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-11-h"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-12-a"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -569,9 +569,8 @@ function offlineBar(on,t){
 }
 function toggleTheme(){var cur=document.documentElement.getAttribute("data-theme");var next=cur==="dark"?"light":(cur==="light"?"dark":(matchMedia("(prefers-color-scheme: dark)").matches?"light":"dark"));document.documentElement.setAttribute("data-theme",next);try{localStorage.setItem("ed-theme",next);}catch(e){}}
 
-/* ===== NEW LOOK (beta) switch: every login, off by default, remembered on this device ===== */
-function v2pref(){try{return localStorage.getItem("ed-v2")!=="0";}catch(e){return true;}} // the new look is the default; only a device that switched it off from the menu keeps the old look
-function v2on(){return !!ROLE&&v2pref();} // every login gets the new look unless that device switched it off
+/* ===== the new look is permanent ===== */
+function v2on(){return !!ROLE;} // the new look is the only look
 function applyV2(){
   var on=v2on();document.body.classList.toggle("v2",on);
   var ico={dash:"◉",cal:"▦",list:"☰",acct:"₹",pay:"₹",exp:"🧾",gexp:"🧾"};
@@ -580,7 +579,6 @@ function applyV2(){
   if(gt)gt.style.display=on?"none":(canEdit()?"":"none"); // new look: Guest Expenses is a switch inside Expenses
   if(pt)pt.style.display=(on&&ROLE==="full")?"none":""; // new look: Partners reach Amount Due through the Outstanding tile on Accounts
 }
-function setV2(on){try{localStorage.setItem("ed-v2",on?"1":"0");}catch(e){}applyRole();renderAll();toast(on?"New look is on":"Old look is back");}
 var v2q="",v2f="up";
 function v2Decorate(name){
   if(name==="renderDash"){var h=document.querySelector("#dash .vhead h2");if(h){var hr=new Date().getHours();h.textContent=(hr<12?"Good morning":(hr<17?"Good afternoon":"Good evening"))+(ME?", "+ME:"");}}
@@ -2853,12 +2851,8 @@ function toggleMenu(){
   if(ROLE==="office"||(ROLE==="full"&&canManage()&&canEdit()))item("📖","Quick Guides",openGuides);
   if(ROLE==="full"&&canEdit())item("📜","Activity Log",openActivityLog);
   if(ROLE==="full"&&canEdit()){var pn=SOURCES.filter(function(x){return x.st==="Pending";}).length;item("🏷️","Manage sources"+(pn?" ("+pn+" waiting)":""),openManageSources);}
-  if(ROLE!=="staff")item("?","User manual",openManual);
+  if(ROLE!=="staff")item("📚","User manual",openManual);
   item("◐","Day / Night",toggleTheme);
-  {var nb=el("button","");nb.type="button";nb.setAttribute("role","menuitemcheckbox");nb.setAttribute("aria-checked",v2pref()?"true":"false");nb.appendChild(el("span","mi","✨"));nb.appendChild(document.createTextNode("New look (beta)"));
-    var nsw=el("span");nsw.style.cssText="margin-left:auto;flex:none;width:38px;height:22px;border-radius:11px;position:relative;background:"+(v2pref()?"var(--accent,#2d5a3f)":"var(--line)");
-    var nkn=el("span");nkn.style.cssText="position:absolute;top:2px;left:"+(v2pref()?"18px":"2px")+";width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)";nsw.appendChild(nkn);nb.appendChild(nsw);
-    nb.onclick=function(){closeMenu();setV2(!v2pref());};p.appendChild(nb);}
   p.appendChild(el("hr"));
   if(ROLE==="full"&&ME)item("🔑","Change my access code",openChangeCode);
   if(canCancel())item("🔑","Reset someone's code",openResetCode);
