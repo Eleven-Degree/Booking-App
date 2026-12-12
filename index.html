@@ -549,7 +549,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-12-e"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-12-f"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -3188,7 +3188,6 @@ function toggleMenu(){
     var kn=el("span");kn.style.cssText="position:absolute;top:2px;left:"+(UTR_REQ?"18px":"2px")+";width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s";sw.appendChild(kn);ub.appendChild(sw);ub.style.display="flex";ub.style.alignItems="center";
     ub.onclick=function(){closeMenu();toggleUtrReq(!UTR_REQ);};p.appendChild(ub);}
   item("⎋","Sign out of this device",function(){confirmDialog("Sign out of this device?\nYou will need your access code to come back.",doSignOut,"Sign out");});
-  if(canCancel())item("⎋","Sign out all devices",function(){confirmDialog("Sign out every device?\nEveryone, including you, will need to enter their access code again.",doSignOutAll,"Sign out all");},"dng");
   if(ROLE==="full"){var le="";try{le=localStorage.getItem("ed-lasterr")||"";}catch(x){}if(le){var le2=el("div","faint");le2.style.cssText="font-size:11.5px;padding:8px 14px 6px;word-break:break-word;border-top:1px solid var(--line)";le2.textContent="Last error: "+le;p.appendChild(le2);}}
   document.body.appendChild(p);
   document.getElementById("menuBtn").setAttribute("aria-expanded","true");
@@ -3295,13 +3294,6 @@ function wipeSession(){ // forget everything on screen and on this device, then 
 function doSignOut(){
   var tok=wipeSession();
   try{google.script.run.withSuccessHandler(function(){}).withFailureHandler(function(){}).endSession(tok);}catch(e){}
-}
-function doSignOutAll(){
-  var tok=AUTH;
-  google.script.run.withSuccessHandler(function(r){
-    if(r&&r.ok){wipeSession();toast("Signed out everywhere");}
-    else toast((r&&r.error)||"Couldn't sign out all devices.");
-  }).withFailureHandler(function(){toast("Couldn't sign out all devices — check your connection and try again.");}).signOutAll(tok);
 }
 function closeSheet(){shotNote="";clearCurDraft();document.getElementById("scrim").hidden=true;editingKey=null;editingOrig=null;draft=null;}
 function closeX(){var x=el("button","closex","×");x.type="button";x.setAttribute("aria-label","Close");x.onclick=closeSheet;return x;}
