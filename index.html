@@ -549,7 +549,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-12-d"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-12-e"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -2842,9 +2842,34 @@ function shotRead(file,prog){
         function(e){try{if(worker)worker.terminate();}catch(x){}throw e;});
   });
 }
-function shotPick(opts){
+function shotPickFile(opts){
   if(!shotInp){shotInp=document.createElement("input");shotInp.type="file";shotInp.accept="image/*";shotInp.style.display="none";document.body.appendChild(shotInp);}
   shotInp.value="";shotInp.onchange=function(){var f=shotInp.files&&shotInp.files[0];if(f)openShot(f,opts);};shotInp.click();
+}
+/* iPhone / iPad: there is no Share-menu entry for a web app, so offer "Paste copied picture" (press and hold the picture in WhatsApp, tap Copy) next to the
+   photo picker. Elsewhere (Android, computer) the picker opens straight away as before. The picture is read on the phone and never uploaded or saved. */
+function shotIsApple(){return /iP(hone|ad|od)/.test(navigator.userAgent||"")||(navigator.platform==="MacIntel"&&(navigator.maxTouchPoints||0)>1);}
+function shotPick(opts){
+  if(!(shotIsApple()&&navigator.clipboard&&typeof navigator.clipboard.read==="function")){shotPickFile(opts);return;}
+  var old=document.getElementById("shotChoose");if(old)old.remove();
+  var ov=el("div");ov.id="shotChoose";ov.style.cssText="position:fixed;left:0;right:0;top:0;bottom:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom))";
+  var box=el("div");box.style.cssText="width:100%;max-width:420px;background:var(--card,#fff);color:var(--ink,#222);border-radius:16px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.3)";
+  function done(){ov.remove();}
+  box.appendChild(el("h2","","Payment from screenshot"));
+  var tx=el("div","muted","In WhatsApp, press and hold the picture and tap Copy, then tap Paste here. Or choose it from your Photos.");tx.style.cssText="font-size:13px;margin:4px 0 12px";box.appendChild(tx);
+  function big(label,fn,cls){var b=el("button",cls||"btn",label);b.type="button";b.style.cssText="display:block;width:100%;margin:8px 0;padding:12px;font-size:15px";b.onclick=fn;box.appendChild(b);return b;}
+  big("📋 Paste copied picture",function(){
+    var msg="No picture was found. In WhatsApp, press and hold the picture, tap Copy, then try again. You can also choose it from Photos.";
+    navigator.clipboard.read().then(function(items){
+      for(var i=0;i<items.length;i++){var ts=items[i].types||[];for(var j=0;j<ts.length;j++){if(/^image\//.test(ts[j])){
+        return items[i].getType(ts[j]).then(function(blob){done();openShot(blob,opts);});}}}
+      done();toast(msg,4500);
+    }).catch(function(){done();toast("Could not paste. Tap Paste when iPhone asks, or choose the picture from Photos.",4500);});
+  },"btn primary");
+  big("🖼️ Choose from Photos",function(){done();shotPickFile(opts);},"btn");
+  big("Cancel",done,"btn");
+  ov.onclick=function(e){if(e.target===ov)done();};
+  ov.appendChild(box);document.body.appendChild(ov);
 }
 function shotD(iso){if(!iso)return "";var p=iso.split("-");return (+p[2])+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+p[1]-1];}
 function shotTime(t){if(!t)return "";var h=+t.slice(0,2),m=t.slice(3,5);return (h%12||12)+":"+m+" "+(h>=12?"PM":"AM");}
