@@ -549,7 +549,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-12-f"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-12-g"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -732,7 +732,7 @@ function onData(res,off,stale,silent){
   var ov=document.getElementById("loginOverlay");if(ov)ov.remove();
   drawBad=false;
   var okDates=/^\d{4}-\d{2}-\d{2}$/;var rawN=(res.bookings||[]).length;bookings=(res.bookings||[]).filter(function(b){return b&&okDates.test(String(b.checkIn||""))&&okDates.test(String(b.checkOut||""))&&b.checkOut>b.checkIn;});if(bookings.length<rawN)noteErr("dropped "+(rawN-bookings.length)+" booking(s) with bad dates");
-  tentative=(ROLEOK(res)?res.tentative:[])||[]; cancellations=res.cancellations||[]; expenses=res.expenses||[]; settlement=res.settlement||{}; amenities=res.amenities||{};waSent=res.waSent||{}; guestExpenses=res.guestExpenses||[]; partnerWithdrawals=res.partnerWithdrawals||[]; shabPayments=res.shabPayments||[];SOURCES=res.sources||[]; if(res.partners&&res.partners.length)PARTNER_LIST=res.partners; guestChecks=res.guestExpenseChecks||{}; staffAdv=res.staffAdvances||[]; staffTallies=res.staffTallies||{}; opening=res.opening||null; today=res.today; minDate=res.minDate; maxDate=res.maxDate;
+  tentative=(ROLEOK(res)?res.tentative:[])||[]; cancellations=res.cancellations||[]; expenses=res.expenses||[]; settlement=res.settlement||{}; amenities=res.amenities||{};waSent=res.waSent||{}; guestExpenses=res.guestExpenses||[]; partnerWithdrawals=res.partnerWithdrawals||[]; shabPayments=res.shabPayments||[];SOURCES=res.sources||[];ACCOUNTS=res.accounts||[];accRep=null; if(res.partners&&res.partners.length)PARTNER_LIST=res.partners; guestChecks=res.guestExpenseChecks||{}; staffAdv=res.staffAdvances||[]; staffTallies=res.staffTallies||{}; opening=res.opening||null; today=res.today; minDate=res.minDate; maxDate=res.maxDate;
   if(!calYM){calYM=today.slice(0,7);acctYM=today.slice(0,7);expYM=today.slice(0,7);payYM=today.slice(0,7);gexpWK=weekStartOf(today);}
   UTR_REQ=res.utrRequired!==false;ROLE=res.role||"full";ME=res.me||"";updInfo=res.updSent||null;applyRole();
   rememberName(res.name||"");
@@ -2607,6 +2607,7 @@ function renderAcct(){
   if(ROLE=="full")root.appendChild(occupancyCard());
   root.appendChild(settlementCard(F.gross,F.monthExp,F.agencyAmt));
   if(ROLE!=="office")root.appendChild(cashCard()); // Cash in Hand section: Partner only
+  if(ROLE==="full"&&canEdit())root.appendChild(accRepCard());
   if(ROLE==="full")root.appendChild(utrExportCard());
   var monthTent=tentative.filter(function(t){return t.month===acctYM&&(+t.token||0)>0;});
   if(monthTent.length){
@@ -2667,8 +2668,8 @@ function openForm(key,presetDate){
   var b=key?bookings.find(function(x){return x.checkIn===key;}):null;
   if(ROLE==="staff"&&!b)return; // staff cannot create bookings
   if(!b&&!canEdit())return; // view-only partners cannot create bookings
-  if(b){editingOrig={checkIn:b.checkIn,checkOut:b.checkOut};draft={checkIn:b.checkIn,checkOut:b.checkOut,guestName:b.guestName||"",contact:b.contact||"",source:b.source||"Direct Booking",status:b.status||"Booked",tariff:b.tariff||0,extraItems:(b.extraItems||[]).map(function(it){return{name:it.name,qty:it.qty,price:it.price,sheet:it.sheet};}),collectNow:b.collect||0,specialRequests:b.specialRequests||"",advance:b.advance||0,final:b.final||0,paymentMode:b.paymentMode||"",advMode:b.advMode||(b.advUtr?"UPI":((+b.advance||0)>0?"":"UPI")),advTxnDate:b.advTxnDate||"",advUtr:b.advUtr||"",advLegacy:(+b.advance||0)>0&&!b.advUtr&&!b.advMode,advLock:!!b.advUtr,finLock:!!b.finUtr,finTxnDate:b.finTxnDate||"",finUtr:b.finUtr||"",checkedIn:b.checkedIn||"",checkedOut:b.checkedOut||"",idLink:b.idLink||"",reason:b.reason||"",confirmationNo:b.confirmationNo||"",comp:isComp(b),adults:b.adults==null?2:Math.min(2,Math.max(1,+b.adults||2)),kidsU8:b.kidsU8||0,gSet:b.adults!=null};}
-  else{var ci=presetDate||today;draft={checkIn:ci,checkOut:addDays(ci,1),guestName:"",contact:"",source:"Direct Booking",status:"Booked",tariff:0,extraItems:[],specialRequests:"",advance:0,final:0,paymentMode:"",advMode:"UPI",advTxnDate:"",advUtr:"",finTxnDate:"",finUtr:"",checkedIn:"",idLink:"",reason:"",confirmationNo:"",comp:false,adults:2,kidsU8:0,gSet:true};}
+  if(b){editingOrig={checkIn:b.checkIn,checkOut:b.checkOut};draft={checkIn:b.checkIn,checkOut:b.checkOut,guestName:b.guestName||"",contact:b.contact||"",source:b.source||"Direct Booking",status:b.status||"Booked",tariff:b.tariff||0,extraItems:(b.extraItems||[]).map(function(it){return{name:it.name,qty:it.qty,price:it.price,sheet:it.sheet};}),collectNow:b.collect||0,specialRequests:b.specialRequests||"",advance:b.advance||0,final:b.final||0,paymentMode:b.paymentMode||"",advMode:b.advMode||(b.advUtr?"UPI":((+b.advance||0)>0?"":"UPI")),advTxnDate:b.advTxnDate||"",advUtr:b.advUtr||"",advAcct:b.advAcct||"",finAcct:b.finAcct||"",advLegacy:(+b.advance||0)>0&&!b.advUtr&&!b.advMode,advLock:!!b.advUtr,finLock:!!b.finUtr,finTxnDate:b.finTxnDate||"",finUtr:b.finUtr||"",checkedIn:b.checkedIn||"",checkedOut:b.checkedOut||"",idLink:b.idLink||"",reason:b.reason||"",confirmationNo:b.confirmationNo||"",comp:isComp(b),adults:b.adults==null?2:Math.min(2,Math.max(1,+b.adults||2)),kidsU8:b.kidsU8||0,gSet:b.adults!=null};}
+  else{var ci=presetDate||today;draft={checkIn:ci,checkOut:addDays(ci,1),guestName:"",contact:"",source:"Direct Booking",status:"Booked",tariff:0,extraItems:[],specialRequests:"",advance:0,final:0,paymentMode:"",advMode:"UPI",advTxnDate:"",advUtr:"",advAcct:"",finAcct:"",finTxnDate:"",finUtr:"",checkedIn:"",idLink:"",reason:"",confirmationNo:"",comp:false,adults:2,kidsU8:0,gSet:true};}
   renderForm();document.getElementById("scrim").hidden=false;
 }
 /* ---------- Quick Guides: short how-to cards for Office and the managing partners (text only) ---------- */
@@ -2731,7 +2732,7 @@ function canShot(){return ROLE==="office"||(ROLE==="full"&&canEdit());}
 /*SHOT-PARSE-START*/
 function shotParse(raw,todayIso){
   var t=String(raw||"").replace(/\r/g,"").replace(/[ \t ]+/g," ");
-  var out={amount:0,date:"",time:"",utr:"",payer:"",warn:""};
+  var out={amount:0,date:"",time:"",utr:"",payer:"",payee:"",warn:""};
   var lines=t.split("\n").map(function(x){return x.trim();}).filter(Boolean);
   function fixd(s){return s.replace(/[Oo]/g,"0").replace(/[Il|]/g,"1");}
   // UTR: a 12-digit reference; the label in front of it decides which one wins
@@ -2783,6 +2784,9 @@ function shotParse(raw,todayIso){
   // payer (for matching only; never saved)
   var pm=/(?:^|\n)\s*(?:paid\s+)?from[:\s]+(?:mr\.?|mrs\.?|ms\.?|shri\.?|smt\.?)?\s*([A-Za-z][A-Za-z .]{2,40}?)\s*(?:\(|\n|$)/i.exec(t);
   if(pm)out.payer=pm[1].trim();
+  // payee ("To: BLESSY BABY"): matched to the Received in list only; never saved as typed
+  var pe=/(?:^|\n)\s*(?:paid\s+)?to[:\s]+(?:mr\.?|mrs\.?|ms\.?|shri\.?|smt\.?)?\s*([A-Za-z][A-Za-z .]{2,40}?)\s*(?:\(|\n|$)/i.exec(t);
+  if(pe)out.payee=pe[1].trim();
   // warnings
   var warns=[];
   if(/\b(failed|declined|unsuccessful|pending|processing|reversed)\b/i.test(t))warns.push("This may not be a completed payment — check the screenshot.");
@@ -2792,10 +2796,10 @@ function shotParse(raw,todayIso){
 }
 /* Several reading passes of the same image: a value that more than one pass agrees on wins; the others stay as alternatives. */
 function shotMerge(list){
-  var out={amount:0,amounts:[],date:"",time:"",utr:"",payer:"",warn:""},sc={},ord=[];
+  var out={amount:0,amounts:[],date:"",time:"",utr:"",payer:"",payee:"",warn:""},sc={},ord=[];
   function add(v,w){if(!(v>0))return;if(!(v in sc)){sc[v]=0;ord.push(v);}sc[v]+=w;}
   list.forEach(function(r){add(r.amount,2);(r.alts||[]).forEach(function(v){add(v,1);});
-    ["date","time","utr","payer"].forEach(function(k){if(!out[k]&&r[k])out[k]=r[k];});
+    ["date","time","utr","payer","payee"].forEach(function(k){if(!out[k]&&r[k])out[k]=r[k];});
     if(r.warn&&out.warn.indexOf(r.warn)<0)out.warn+=(out.warn?" ":"")+r.warn;});
   ord.sort(function(a,b){return sc[b]-sc[a];});
   out.amounts=ord;out.amount=ord[0]||0;return out;
@@ -2853,7 +2857,7 @@ function shotPick(opts){
   if(!(shotIsApple()&&navigator.clipboard&&typeof navigator.clipboard.read==="function")){shotPickFile(opts);return;}
   var old=document.getElementById("shotChoose");if(old)old.remove();
   var ov=el("div");ov.id="shotChoose";ov.style.cssText="position:fixed;left:0;right:0;top:0;bottom:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:16px;padding-bottom:max(16px,env(safe-area-inset-bottom))";
-  var box=el("div");box.style.cssText="width:100%;max-width:420px;background:var(--card,#fff);color:var(--ink,#222);border-radius:16px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.3)";
+  var box=el("div");box.style.cssText="width:100%;max-width:420px;background:var(--surface);color:var(--ink,#222);border-radius:16px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.3)";
   function done(){ov.remove();}
   box.appendChild(el("h2","","Payment from screenshot"));
   var tx=el("div","muted","In WhatsApp, press and hold the picture and tap Copy, then tap Paste here. Or choose it from your Photos.");tx.style.cssText="font-size:13px;margin:4px 0 12px";box.appendChild(tx);
@@ -2905,8 +2909,8 @@ function openShot(file,opts){
   document.getElementById("scrim").hidden=false;
   shotDraw();
   shotRead(file,function(st,p){if(shotCtx!==my)return;my.pct=Math.max(my.pct,Math.round(p*100));var b=document.getElementById("shotBar");if(b)b.style.width=my.pct+"%";var t=document.getElementById("shotSt");if(t)t.textContent=/recogni/i.test(st)?"Reading the text…":"Getting the reader ready…";})
-   .then(function(res){if(shotCtx!==my)return;my.busy=false;my.res=res;my.amount=res.amount;my.date=res.date;my.utr=res.utr;shotAuto();shotDraw();})
-   .catch(function(){if(shotCtx!==my)return;my.busy=false;my.fail="Couldn't read this image on this phone. Check the connection (the reader downloads once), or type the details in below.";my.res={amounts:[],payer:"",warn:""};shotAuto();shotDraw();});
+   .then(function(res){if(shotCtx!==my)return;my.busy=false;my.res=res;my.amount=res.amount;my.date=res.date;my.utr=res.utr;my.acct=accMatch(res.payee)||"";shotAuto();shotDraw();})
+   .catch(function(){if(shotCtx!==my)return;my.busy=false;my.fail="Couldn't read this image on this phone. Check the connection (the reader downloads once), or type the details in below.";my.res={amounts:[],payer:"",payee:"",warn:""};shotAuto();shotDraw();});
 }
 function shotDraw(){
   var c=shotCtx;if(!c)return;var s=document.getElementById("sheet");s.innerHTML="";
@@ -2929,6 +2933,13 @@ function shotDraw(){
     alts.forEach(function(v){if(v===c.amount)return;ar.appendChild(msBtn(INR(v),function(){c.amount=v;shotDraw();}));});s.appendChild(ar);}
   s.appendChild(payDate("Payment date"+(c.res.time?" (read: "+shotTime(c.res.time)+")":""),c.date,function(v){c.date=v;shotList();shotWarn();}));
   s.appendChild(utrField("UTR number",c.utr,function(v){c.utr=v;shotWarn();}));
+  if(canAcc()){
+    s.appendChild(accField(c,"acct",shotDraw));
+    var py=String((c.res&&c.res.payee)||"").trim();
+    if(py&&!c.acct&&!c._o_acct){var pq=el("div","muted","The screenshot says paid to “"+py+"”, which isn't in the list. ");pq.style.cssText="font-size:12.5px;margin:-4px 0 10px;line-height:1.5";
+      var pb=msBtn(ROLE==="office"?"Add to the list? (a partner approves)":"Add to the list?",function(){c._o_acct=true;c.acct=py.replace(/\b([a-z])([a-z]*)/gi,function(m,a,b){return a.toUpperCase()+b.toLowerCase();});shotDraw();});pq.appendChild(pb);s.appendChild(pq);}
+    else if(py&&c.acct&&!c._o_acct){var pk=el("div","faint","Matched “"+py+"” from the screenshot.");pk.style.cssText="font-size:12px;margin:-4px 0 10px";s.appendChild(pk);}
+  }
   var wb=el("div");wb.id="shotWarn";s.appendChild(wb);
   if(!c.inForm){var h=el("div","muted","Which booking?");h.style.cssText="font-size:13px;font-weight:600;margin:12px 2px 6px";s.appendChild(h);
     var sq=el("input");sq.type="search";sq.placeholder="Search a guest name or phone";sq.value=c.q;sq.style.cssText="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:1px solid var(--line,#e6e2d8);font:inherit;margin-bottom:8px;background:var(--bg);color:inherit";
@@ -2979,6 +2990,7 @@ function shotFill(d,c){
   var oldMode=adv?d.advMode:d.paymentMode,mode=add&&(oldMode==="Cash"||oldMode==="UPI+Cash")?"UPI+Cash":"UPI";
   if(adv){d.advance=add?(+d.advance||0)+amt:amt;d.advUtr=add?shotJoinUtr(d.advUtr,u):u;d.advTxnDate=(add&&d.advTxnDate)?d.advTxnDate:(c.date||"");d.advMode=mode;}
   else{d.final=add?(+d.final||0)+amt:amt;d.finUtr=add?shotJoinUtr(d.finUtr,u):u;d.finTxnDate=(add&&d.finTxnDate)?d.finTxnDate:(c.date||"");d.paymentMode=mode;}
+  if(c.acct&&canAcc()){var ak=adv?"advAcct":"finAcct";if(!add||!d[ak])d[ak]=c.acct;}
   shotNote="Filled from the screenshot: "+(adv?"Advance":"At checkout")+" "+INR(amt)+(c.date?" · "+shotD(c.date):"")+(u?" · UTR "+u:"")+". Check it, then tap Save.";
 }
 function shotApply(){
@@ -2988,7 +3000,7 @@ function shotApply(){
   var t=shotTarget();if(!t){toast("Pick a booking first");return;}
   var inForm=c.inForm,key=c.pick;
   if(c.url){try{URL.revokeObjectURL(c.url);}catch(e){}}
-  var snap={amount:c.amount,date:c.date,utr:c.utr,slot:c.slot,how:c.how};shotCtx=null;
+  var snap={amount:c.amount,date:c.date,utr:c.utr,slot:c.slot,how:c.how,acct:String(c.acct||"").trim()};shotCtx=null;
   if(inForm){curForm=shotSavedForm;shotSavedForm=null;}
   else{document.getElementById("sheet").innerHTML="";openForm(key);}
   if(!draft){toast("Couldn't open that booking");return;}
@@ -3160,6 +3172,117 @@ function msDraw(){
   var ad=el("div","card");ad.style.cssText="margin:12px 0 0;padding:11px 13px";ad.appendChild(el("b","","Add an agency"));
   var ar=el("div");ar.style.cssText="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap";var ai=el("input");ai.type="text";ai.placeholder="Agency name";ai.style.cssText="flex:1;min-width:140px";ar.appendChild(ai);ar.appendChild(msBtn("Add",function(){msCall({action:"add",newName:ai.value});},"btn primary"));ad.appendChild(ar);box.appendChild(ad);
 }
+/* ---------- Received in: the account (holder's name) a UPI payment was credited to — Office and managing partners only ---------- */
+var ACCOUNTS=[]; // [{n, st:"Active"|"Pending", a:[other spellings], c:count}] (Pending and the extras only for managing partners)
+var accRep=null; // the month's by-account report (managing partners)
+function canAcc(){return ROLE==="office"||(ROLE==="full"&&canEdit());}
+function accNorm(s){return String(s==null?"":s).toLowerCase().replace(/[^a-z0-9]+/g,"");}
+function accNear(v){ // {n,exact} when the typed name matches or nearly matches a listed account
+  var k=accNorm(v);if(k.length<3)return null;var best=null,bd=99;
+  ACCOUNTS.forEach(function(s){if(s.st==="Pending")return;[s.n].concat(s.a||[]).forEach(function(nm){var t=accNorm(nm);if(!t)return;
+    if(t===k){best={n:s.n,exact:true};bd=-1;return;}
+    if(bd<0)return;
+    var d=lev(k,t),lim=t.length<=6?1:2;if(d<=lim&&d<bd){bd=d;best={n:s.n,exact:false};}});});
+  return best;
+}
+function accMatch(payee){ // the listed account a payee name from a screenshot belongs to (capitals, order and initials do not matter); null when none or unclear
+  function tk(s){return String(s||"").toLowerCase().replace(/[^a-z ]/g," ").split(/\s+/).filter(function(w){return w&&!/^(mr|mrs|ms|shri|smt|dr)$/.test(w);});}
+  var pt=tk(payee);if(!pt.length)return null;var hits=[];
+  ACCOUNTS.forEach(function(s){if(s.st==="Pending")return;var ok=false;
+    [s.n].concat(s.a||[]).forEach(function(nm){var nt=tk(nm);if(!nt.length)return;var matched=0,full=false;
+      pt.forEach(function(p){if(nt.some(function(n){return n===p||(p.length===1&&n.charAt(0)===p)||(n.length===1&&p.charAt(0)===n);})){matched++;if(p.length>=3)full=true;}});
+      if(full&&matched>=Math.min(pt.length,nt.length))ok=true;});
+    if(ok)hits.push(s.n);});
+  return hits.length===1?hits[0]:null;
+}
+/* One "Received in" field. obj[key] holds the name; redraw() re-renders the screen the field is on. */
+function accField(obj,key,redraw){
+  var f=el("div","field");f.appendChild(labelEl("Received in (optional)"));
+  var names=ACCOUNTS.filter(function(x){return x.st!=="Pending";}).map(function(x){return x.n;});
+  var cur=obj[key]||"",isCustom=cur&&names.indexOf(cur)<0,oth=isCustom||obj["_o_"+key];
+  if(obj["_oo_"+key]===undefined)obj["_oo_"+key]=cur;
+  var sel=el("select");
+  [["","Not recorded"]].concat(names.map(function(n){return [n,n];})).forEach(function(o){var op=el("option",null,o[1]);op.value=o[0];if(!oth&&o[0]===cur)op.selected=true;sel.appendChild(op);});
+  var ot=el("option",null,"Other (type a name)…");ot.value="__other__";if(oth)ot.selected=true;sel.appendChild(ot);
+  sel.onchange=function(){if(sel.value==="__other__"){obj["_o_"+key]=true;if(names.indexOf(obj[key])>=0)obj[key]="";}else{obj["_o_"+key]=false;obj[key]=sel.value;}if(curForm)curForm.dirty=true;redraw();};
+  f.appendChild(sel);
+  if(oth){var ci=el("input");ci.type="text";ci.placeholder="Account holder's name";ci.value=cur;ci.style.marginTop="8px";
+    var hint=el("div","faint");hint.style.cssText="font-size:12.5px;margin-top:6px;line-height:1.4";
+    var upd=function(){hint.innerHTML="";var v=ci.value.replace(/\s+/g," ").trim();if(!v||accNorm(v)===accNorm(obj["_oo_"+key]))return;var m=accNear(v);
+      if(m&&m.exact){if(m.n!==v)hint.textContent="Already in the list as “"+m.n+"” — it will be saved with that name.";}
+      else if(m){hint.appendChild(document.createTextNode("Did you mean “"+m.n+"”? "));var u=el("button","btn","Use “"+m.n+"”");u.type="button";u.style.cssText="padding:5px 11px;font-size:12.5px;min-width:0;flex:none;margin-top:4px";u.onclick=function(){obj["_o_"+key]=false;obj[key]=m.n;redraw();};hint.appendChild(u);}
+      else hint.textContent=(ROLE==="office"?"New name — it joins the list once a managing partner approves it.":"New name — it is added to the list when you save.");};
+    ci.oninput=function(){obj[key]=ci.value;if(curForm)curForm.dirty=true;upd();};f.appendChild(ci);f.appendChild(hint);upd();}
+  return f;
+}
+/* Manage accounts (Lijo and Vishak only) */
+var maSt=null;
+function maCall(p){srvRun("manageAccount",[p,AUTH],function(res){if(res&&res.ok){ACCOUNTS=res.accounts||ACCOUNTS;maSt.open="";maSt.err="";toast("Saved");maDraw();accRep=null;load();}else{maSt.err=(res&&res.error)||"Couldn't save.";maDraw();}},function(m){maSt.err=m;maDraw();});}
+function openManageAccounts(){
+  if(!(ROLE==="full"&&canEdit()))return;
+  maSt={open:"",err:""};
+  curForm=null;var s=document.getElementById("sheet");s.innerHTML="";s.appendChild(closeX());
+  s.appendChild(el("h2","","Manage accounts"));
+  var sub=el("div","muted","The account holders in the Received in list (names only — no UPI IDs or bank numbers). Names Office adds wait here for your approval.");sub.style.cssText="font-size:12.5px;margin:2px 0 12px";s.appendChild(sub);
+  var box=el("div");box.id="maBox";s.appendChild(box);
+  maDraw();document.getElementById("scrim").hidden=false;s.scrollTop=0;
+}
+function maCard(s){
+  var c=el("div","card");c.style.cssText="margin:0 0 8px;padding:11px 13px";
+  var h=el("div");h.style.cssText="display:flex;justify-content:space-between;gap:10px;align-items:baseline";
+  var t=el("b",null,s.n);t.style.cssText="font-size:14px;min-width:0;overflow-wrap:anywhere";h.appendChild(t);
+  var n=s.c||0;var r=el("span","muted",n+(n===1?" payment":" payments"));r.style.cssText="font-size:12.5px;white-space:nowrap";h.appendChild(r);c.appendChild(h);
+  if(s.st==="Pending"){var pd=el("div","muted","Added by "+(s.by||"Office")+(s.on?" · "+s.on:"")+" — not in the drop-down yet");pd.style.cssText="font-size:12.5px;margin:3px 0 6px";c.appendChild(pd);}
+  if(s.a&&s.a.length){var al=el("div","faint","Also known as: "+s.a.join(", "));al.style.cssText="font-size:12px;margin:3px 0";c.appendChild(al);}
+  var ac=el("div");ac.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px";
+  if(s.st==="Pending")ac.appendChild(msBtn("Approve",function(){maCall({action:"approve",name:s.n});},"btn primary"));
+  ac.appendChild(msBtn("Rename",function(){maSt.open=maSt.open===s.n+"|rename"?"":s.n+"|rename";maDraw();}));
+  ac.appendChild(msBtn("Merge into…",function(){maSt.open=maSt.open===s.n+"|merge"?"":s.n+"|merge";maDraw();}));
+  if(s.st!=="Pending")ac.appendChild(msBtn("Also known as…",function(){maSt.open=maSt.open===s.n+"|alias"?"":s.n+"|alias";maDraw();}));
+  c.appendChild(ac);
+  function row(){var pn=el("div");pn.style.cssText="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap";return pn;}
+  if(maSt.open===s.n+"|rename"){var pn=row(),ri=el("input");ri.type="text";ri.value=s.n;ri.style.cssText="flex:1;min-width:140px";pn.appendChild(ri);pn.appendChild(msBtn("Save name",function(){maCall({action:"rename",name:s.n,newName:ri.value});},"btn primary"));c.appendChild(pn);var rn=el("div","faint","Old payments under the previous name show under the new one.");rn.style.cssText="font-size:12px;margin-top:6px";c.appendChild(rn);}
+  if(maSt.open===s.n+"|merge"){var pm=row(),ms=el("select");ms.style.cssText="flex:1;min-width:140px";ACCOUNTS.filter(function(x){return x.st!=="Pending"&&x.n!==s.n;}).forEach(function(x){var o=el("option",null,x.n);o.value=x.n;ms.appendChild(o);});pm.appendChild(ms);pm.appendChild(msBtn("Merge",function(){if(ms.value)maCall({action:"merge",name:s.n,into:ms.value});},"btn primary"));c.appendChild(pm);}
+  if(maSt.open===s.n+"|alias"){var pa=row(),ai=el("input");ai.type="text";ai.placeholder="Another spelling of this name";ai.style.cssText="flex:1;min-width:140px";pa.appendChild(ai);pa.appendChild(msBtn("Add",function(){maCall({action:"alias",name:s.n,alias:ai.value});},"btn primary"));c.appendChild(pa);}
+  return c;
+}
+function maDraw(){
+  var box=document.getElementById("maBox");if(!box||!maSt)return;box.innerHTML="";
+  if(maSt.err){var e=el("div","err",maSt.err);e.style.display="block";box.appendChild(e);}
+  var pend=ACCOUNTS.filter(function(x){return x.st==="Pending";}),act=ACCOUNTS.filter(function(x){return x.st!=="Pending";});
+  if(pend.length){var h1=el("h3","","Waiting for your approval");h1.style.margin="4px 0 8px";box.appendChild(h1);pend.forEach(function(x){box.appendChild(maCard(x));});}
+  var h2=el("h3","","Accounts");h2.style.margin="14px 0 8px";box.appendChild(h2);
+  act.forEach(function(x){box.appendChild(maCard(x));});
+  var ad=el("div","card");ad.style.cssText="margin:12px 0 0;padding:11px 13px";ad.appendChild(el("b","","Add an account holder"));
+  var ar=el("div");ar.style.cssText="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap";var ai=el("input");ai.type="text";ai.placeholder="Name of the account holder";ai.style.cssText="flex:1;min-width:140px";ar.appendChild(ai);ar.appendChild(msBtn("Add",function(){maCall({action:"add",newName:ai.value});},"btn primary"));ad.appendChild(ar);box.appendChild(ad);
+}
+/* Accounts screen card (managing partners): the month's UPI money by the account it was received in */
+function accRepCard(){
+  var c=el("div","card");c.style.marginTop="12px";var mo=MONTHS[+acctYM.slice(5,7)-1];
+  c.appendChild(el("h3","","Received by account · "+mo+" "+acctYM.slice(0,4)));
+  var body=el("div");c.appendChild(body);
+  function paint(){
+    body.innerHTML="";var r=accRep;
+    if(!r||r.ym!==acctYM){var l=el("div","muted","Loading…");l.style.fontSize="12.5px";body.appendChild(l);return;}
+    if(r.err){var e=el("div","muted",r.err);e.style.fontSize="12.5px";body.appendChild(e);return;}
+    var nt=el("div","muted","UPI and UPI+Cash payments by payment date. Cash has no payment date, so it is not counted here. For UPI+Cash the whole amount is counted.");nt.style.cssText="font-size:12px;margin:2px 0 8px";body.appendChild(nt);
+    if(!r.groups.length){var n0=el("div","muted","No UPI payments recorded for this month.");n0.style.fontSize="13px";body.appendChild(n0);return;}
+    var gs=r.groups.slice().sort(function(a,b){return (a.name===""?1:0)-(b.name===""?1:0)||b.amount-a.amount;});
+    gs.forEach(function(g){
+      var row=el("button","");row.type="button";row.style.cssText="display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:9px 2px;font:inherit;color:inherit;cursor:pointer";
+      row.appendChild(el("span",null,(g.name||"Not recorded")+" ("+g.list.length+")"));var am=el("b",null,INR(g.amount));row.appendChild(am);body.appendChild(row);
+      var det=el("div");det.style.cssText="display:none;padding:0 2px 8px";
+      g.list.forEach(function(p){var d=el("div","muted");d.style.cssText="font-size:12.5px;padding:3px 0;display:flex;justify-content:space-between;gap:8px";d.appendChild(el("span",null,shotD(p.date)+" · "+(p.guest||"Guest")+" · "+p.type+(p.utr?" · "+p.utr:"")));d.appendChild(el("span",null,INR(p.amount)));det.appendChild(d);});
+      body.appendChild(det);row.onclick=function(){det.style.display=det.style.display==="none"?"block":"none";};
+    });
+    var tt=el("div");tt.style.cssText="display:flex;justify-content:space-between;border-top:2px solid var(--line);padding:9px 2px 0;font-weight:700";tt.appendChild(el("span",null,"Total received (UPI)"));tt.appendChild(el("span",null,INR(r.total)));body.appendChild(tt);
+    if(r.undated>0){var ud=el("div","faint",r.undated+" UPI payment"+(r.undated===1?"":"s")+" for stays this month "+(r.undated===1?"has":"have")+" no payment date and "+(r.undated===1?"is":"are")+" not counted.");ud.style.cssText="font-size:12px;margin-top:6px";body.appendChild(ud);}
+  }
+  if(!accRep||accRep.ym!==acctYM){var ym=acctYM;srvRun("accountReport",[ym,AUTH],function(res){
+      accRep=(res&&res.ok)?res:{ym:ym,err:(res&&res.error)||"Couldn't load."};
+      if(c.isConnected)paint();},function(){accRep={ym:ym,err:"Couldn't load — check the connection."};if(c.isConnected)paint();});}
+  paint();return c;
+}
 /* MENU (name circle, top right): manual, day/night, sign out */
 var NAME_="";
 function roleLabel(){return ROLE==="staff"?"Staff":(ROLE==="office"?"Office":"Partner");}
@@ -3177,6 +3300,7 @@ function toggleMenu(){
   if(ROLE==="full"&&canEdit())item("📜","Activity Log",openActivityLog);
   if(ROLE==="full"&&canEdit())item("📱","Signed-in devices",openDevices);
   if(canShot())item("📷","Payment from screenshot",function(){shotPick({});});
+  if(ROLE==="full"&&canEdit()){var pa=ACCOUNTS.filter(function(x){return x.st==="Pending";}).length;item("🏦","Manage accounts"+(pa?" ("+pa+" waiting)":""),openManageAccounts);}
   if(ROLE==="full"&&canEdit()){var pn=SOURCES.filter(function(x){return x.st==="Pending";}).length;item("🏷️","Manage sources"+(pn?" ("+pn+" waiting)":""),openManageSources);}
   if(ROLE!=="staff")item("📚","User manual",openManual);
   item("◐","Day / Night",toggleTheme);
@@ -3369,6 +3493,7 @@ function renderForm(){
     var advX=el("div");advX.id="advX";
     var advRow=el("div","row2 keep");advRow.appendChild(payDate("Advance payment date",d.advTxnDate,function(v){d.advTxnDate=v;}));advX.appendChild(advRow);
     advX.appendChild(utrField("Advance UTR number(s)",d.advUtr,function(v){d.advUtr=v;}));
+    if(canAcc())advX.appendChild(accField(d,"advAcct",renderForm));
     advX.insertBefore(utrHint(d.advLegacy||!UTR_REQ?(d.advLegacy&&UTR_REQ?"Earlier booking — advance date and UTR are optional.":"Enter UTR number if available"):"UTR number is mandatory"),advX.firstChild);
     s.appendChild(advX);
     s.appendChild(payHead("At checkout"));
@@ -3379,7 +3504,7 @@ function renderForm(){
     var finX=el("div");finX.id="finX";
     var fr2=el("div","row2 keep");
     fr2.appendChild(payDate("Checkout payment date",d.finTxnDate,function(v){d.finTxnDate=v;}));
-    finX.appendChild(fr2);finX.appendChild(utrField("Checkout UTR number(s)",d.finUtr,function(v){d.finUtr=v;}));finX.insertBefore(utrHint(UTR_REQ?"UTR number is mandatory":"Enter UTR number if available"),finX.firstChild);s.appendChild(finX);
+    finX.appendChild(fr2);finX.appendChild(utrField("Checkout UTR number(s)",d.finUtr,function(v){d.finUtr=v;}));if(canAcc())finX.appendChild(accField(d,"finAcct",renderForm));finX.insertBefore(utrHint(UTR_REQ?"UTR number is mandatory":"Enter UTR number if available"),finX.firstChild);s.appendChild(finX);
     syncPay();
     }
     s.appendChild(requestField(d));
@@ -3662,6 +3787,7 @@ function onSave(dupOk){
   var btn=document.getElementById("saveBtn");if(btn){btn.disabled=true;btn.textContent="Saving…";}
   var compNow=d.status==="In-House Booking"&&!!d.comp;
   var payload={tentativeId:d.tentativeId||"",requestId:d.requestId||"",orig:editingOrig,checkIn:d.checkIn,checkOut:d.checkOut,guestName:d.status==="Blocked"?"":nameCase(d.guestName),contact:d.status==="Blocked"?"":normContact(d.contact),source:d.status==="Booked"?((d.source||"").trim()):"",status:d.status,tariff:(d.status==="Blocked"||compNow)?0:(+d.tariff||0),extraItems:d.status==="Blocked"?[]:(compNow?cleanItems((d.extraItems||[]).filter(isGItem).map(function(it){return {name:it.name,qty:it.qty,price:0};})):cleanItems(d.extraItems)),adults:d.status==="Blocked"||!d.gSet?null:(+d.adults||0),kidsU8:d.status==="Blocked"?0:(+d.kidsU8||0),specialRequests:d.status==="Blocked"?"":(d.specialRequests||"").trim(),advance:(d.status==="Blocked"||compNow)?0:(+d.advance||0),final:(d.status==="Blocked"||compNow)?0:(+d.final||0),paymentMode:(d.status==="Blocked"||compNow)?"":d.paymentMode,advMode:(d.status==="Blocked"||compNow||!(+d.advance>0))?"":(d.advMode||""),advTxnDate:d.advTxnDate||"",advUtr:d.advUtr||"",finTxnDate:d.finTxnDate||"",finUtr:d.finUtr||"",dupOk:dupOk===true,checkedIn:d.status==="Blocked"?"":(d.checkedIn||""),idLink:d.status==="Blocked"?"":(d.idLink||""),reason:d.status==="Blocked"?(d.reason||"").trim():""};
+  if(canAcc()&&d.status!=="Blocked"){payload.advAcct=String(d.advAcct||"").trim();payload.finAcct=String(d.finAcct||"").trim();}
   var origKeep=editingOrig;google.script.run.withSuccessHandler(function(res){saving=false;if(res&&res.ok){try{optimisticSave(payload,origKeep);}catch(e){}closeSheet();toast("Saved to sheet");load();}else{if(btn){btn.disabled=false;btn.textContent=editingKey?"Save changes":"Create booking";}var err=(res&&res.error)||"Could not save.";if(res&&res.dup){dupConfirm(err,function(){onSave(true);});return;}if(/clash/i.test(err))popup("Dates already booked",err);else showErr(err);}}).withFailureHandler(function(e){saving=false;if(btn){btn.disabled=false;btn.textContent="Create booking";}showErr("Could not save — check your connection and try again.");}).saveBooking(payload,AUTH);
 }
 /* INSTANT SAVE: the moment the server confirms a booking save, show it on screen from what was just typed, then let the normal reload
@@ -3672,7 +3798,7 @@ function optimisticSave(p,orig){
   var st=Object.assign({},old||{extraItems:[],paymentMode:"",confirmationNo:"",prior:0},{
     checkIn:p.checkIn,checkOut:p.checkOut,status:p.status,guestName:p.guestName,contact:p.contact,
     source:p.source||(p.status==="Blocked"?"":"Direct Booking"),tariff:p.tariff,extras:ex,extraItems:items,
-    advance:p.advance,final:p.final,paymentMode:p.paymentMode,advMode:p.advMode,advTxnDate:p.advTxnDate,advUtr:p.advUtr,
+    advance:p.advance,final:p.final,paymentMode:p.paymentMode,advMode:p.advMode,advTxnDate:p.advTxnDate,advUtr:p.advUtr,advAcct:p.advAcct!==undefined?p.advAcct:(old?old.advAcct:""),finAcct:p.finAcct!==undefined?p.finAcct:(old?old.finAcct:""),
     finTxnDate:p.finTxnDate,finUtr:p.finUtr,checkedIn:p.checkedIn,idLink:p.idLink,reason:p.reason,specialRequests:p.specialRequests,
     adults:p.adults,kidsU8:p.kidsU8});
   if(p.requestId){requests.forEach(function(r){if(r.id===p.requestId)r.status="Confirmed";});updateReqBadges();}
