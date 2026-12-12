@@ -549,7 +549,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-12-c"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-12-d"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -2973,6 +2973,8 @@ function shotApply(){
   setTimeout(function(){var a=document.getElementById(snap.slot==="adv"?"advModeF":"finX");if(a&&a.scrollIntoView)a.scrollIntoView({block:"center"});},60);
 }
 /* A picture shared from WhatsApp (or any app) into the installed hosted copy arrives as window.__shareBlob; it is opened once the page is signed in and loaded. */
+/* For the Android app (WebView): the app reads the shared picture and calls edShare(base64Jpeg, "image/jpeg"). Same screen as the home-screen app's Share menu. */
+window.edShare=function(b64,mime){try{var bin=atob(String(b64||"")),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);window.__shareBlob=new Blob([u],{type:mime||"image/jpeg"});shotShareTry();return true;}catch(e){return false;}};
 function shotShareTry(){
   if(!window.__shareBlob||!ready||!ROLE)return;
   var b=window.__shareBlob;window.__shareBlob=null;
