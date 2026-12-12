@@ -549,7 +549,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-12-a"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-12-b"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -796,7 +796,7 @@ function showLogin(msg){
   var btn=el("button","add","Enter");btn.style.cssText="width:100%;justify-content:center;padding:13px;font-size:16px;border-radius:10px;cursor:pointer";
   card.appendChild(btn);
   function fail(t){var e=card.querySelector(".lerr");if(!e){e=el("div","lerr");e.style.cssText="color:var(--s-booked);font-size:13px;margin-top:12px";card.appendChild(e);}e.textContent=t;inp.value="";inp.focus();}
-  function submit(){var code=inp.value;if(!code)return;btn.disabled=true;btn.textContent="Checking…";google.script.run.withSuccessHandler(function(r){btn.disabled=false;btn.textContent="Enter";if(r&&r.ok&&r.token){AUTH=r.token;saveAuth(r.token,r.name,r.days);ov.remove();if(r.mustChange){openChangeCode(true,code,r.partner);}else load(true);}else{fail(r&&r.locked?"Too many wrong codes. Please wait 10 minutes and try again.":(r&&r.notSet?"The access code has not been set up yet. Ask the owner to set it.":"Incorrect code. Try again."));}}).withFailureHandler(function(e){btn.disabled=false;btn.textContent="Enter";fail("Couldn't verify — try again.");}).verifyCode(code);}
+  function submit(){var code=inp.value;if(!code)return;btn.disabled=true;btn.textContent="Checking…";google.script.run.withSuccessHandler(function(r){btn.disabled=false;btn.textContent="Enter";if(r&&r.ok&&r.token){AUTH=r.token;saveAuth(r.token,r.name,r.days);ov.remove();if(r.mustChange){openChangeCode(true,code,r.partner);}else load(true);}else{fail(r&&r.locked?"Too many wrong codes. Please wait 10 minutes and try again.":(r&&r.notSet?"The access code has not been set up yet. Ask the owner to set it.":"Incorrect code. Try again."));}}).withFailureHandler(function(e){btn.disabled=false;btn.textContent="Enter";fail("Couldn't verify — try again.");}).verifyCode(code,deviceLabel());}
   btn.onclick=submit;inp.addEventListener("keydown",function(e){if(e.key==="Enter")submit();});
   ov.appendChild(card);document.body.appendChild(ov);
   inp.focus();
@@ -2722,6 +2722,47 @@ function openManual(){
     if(r&&r.ok){box.className="";box.style.cssText="";box.innerHTML=r.html;s.scrollTop=0;}else{box.textContent=(r&&r.error)||"Couldn't load the manual.";}
   }).withFailureHandler(function(){box.textContent="Couldn't load the manual — check your connection and try again.";}).getManual(AUTH);
 }
+/* ---------- Signed-in devices (Lijo and Vishak only) ---------- */
+function deviceLabel(){var u=navigator.userAgent||"",os=/iPhone/.test(u)?"iPhone":/iPad/.test(u)?"iPad":/Android/.test(u)?"Android":/Windows/.test(u)?"Windows":/Mac OS X|Macintosh/.test(u)?"Mac":/Linux/.test(u)?"Linux":"Device";
+  var br=/EdgA?\//.test(u)?"Edge":/OPR\//.test(u)?"Opera":/SamsungBrowser/.test(u)?"Samsung Internet":/CriOS|Chrome\//.test(u)?"Chrome":/FxiOS|Firefox\//.test(u)?"Firefox":/Safari\//.test(u)?"Safari":"Browser";
+  var app="";try{if((window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone)app=" (home-screen app)";}catch(e){}
+  return os+" · "+br+app;}
+var devSt=null;
+function devWhen(ms){if(!ms)return "";try{return new Date(ms).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true}).replace(/\bam\b/i,"AM").replace(/\bpm\b/i,"PM");}catch(e){return "";}}
+function devAgo(ms,now){if(!ms)return "";var m=Math.round((now-ms)/60000);if(m<10)return "active just now";if(m<60)return "active "+m+" min ago";var h=Math.round(m/60);if(h<24)return "active "+h+" h ago";var d=Math.round(h/24);return "active "+(d===1?"yesterday":d+" days ago");}
+function openDevices(){
+  if(!(ROLE==="full"&&canEdit()))return;
+  devSt={list:[],now:Date.now(),busy:false,err:"",loaded:false};
+  curForm=null;var s=document.getElementById("sheet");s.innerHTML="";s.appendChild(closeX());
+  s.appendChild(el("h2","","Signed-in devices"));
+  var sub=el("div","muted","Everyone signed in now. Sign a device out to remove it at once.");sub.style.cssText="font-size:12.5px;margin:2px 0 12px";s.appendChild(sub);
+  var box=el("div");box.id="devBox";s.appendChild(box);
+  devDraw();document.getElementById("scrim").hidden=false;s.scrollTop=0;devCall("listSessions");
+}
+function devCall(fn,id){
+  if(devSt.busy)return;devSt.busy=true;devSt.err="";devDraw();
+  var h=google.script.run.withSuccessHandler(function(r){devSt.busy=false;if(r&&r.ok){devSt.list=r.list||[];devSt.now=r.now||Date.now();devSt.loaded=true;if(r.note)toast(r.note);else if(fn==="signOutOthers")toast(r.n+(r.n===1?" device":" devices")+" signed out");else if(fn==="signOutSession")toast("Device signed out");}else{devSt.err=(r&&r.error)||"Couldn't load the devices.";}devDraw();})
+    .withFailureHandler(function(){devSt.busy=false;devSt.err="Couldn't reach the server — check your connection and try again.";devDraw();});
+  if(fn==="signOutSession")h.signOutSession(AUTH,id);else if(fn==="signOutOthers")h.signOutOthers(AUTH);else h.listSessions(AUTH);
+}
+function devDraw(){
+  var box=document.getElementById("devBox");if(!box||!devSt)return;box.innerHTML="";
+  if(devSt.err){var e=el("div","err",devSt.err);e.style.display="block";box.appendChild(e);}
+  if(!devSt.loaded&&!devSt.err){var ld=el("div","muted","Loading…");ld.style.cssText="font-size:13px";box.appendChild(ld);return;}
+  devSt.list.forEach(function(d){
+    var c=el("div","card");c.style.cssText="margin:0 0 8px;padding:11px 13px";
+    var h=el("div");h.style.cssText="display:flex;justify-content:space-between;gap:10px;align-items:baseline";
+    var t=el("b",null,d.who);t.style.cssText="font-size:14px;min-width:0;overflow-wrap:anywhere";h.appendChild(t);
+    var r=el("span","muted",d.mine?"This device":devAgo(d.last,devSt.now));r.style.cssText="font-size:12.5px;white-space:nowrap;"+(d.mine?"color:var(--s-available);font-weight:600":"");h.appendChild(r);c.appendChild(h);
+    var dv=el("div","muted",d.dev||"Unknown device");dv.style.cssText="font-size:13px;margin-top:3px";c.appendChild(dv);
+    var si=el("div","faint",d.signedIn?"Signed in "+devWhen(d.signedIn):"Signed in before this screen existed");si.style.cssText="font-size:12px;margin-top:2px";c.appendChild(si);
+    if(!d.mine){var b=msBtn("Sign out",function(){devCall("signOutSession",d.id);});b.style.marginTop="8px";c.appendChild(b);}
+    box.appendChild(c);
+  });
+  if(devSt.loaded&&!devSt.list.length){var em=el("div","muted","No one is signed in.");em.style.cssText="font-size:13px";box.appendChild(em);}
+  if(devSt.list.filter(function(d){return !d.mine;}).length){var all=msBtn("Sign out all other devices",function(){devCall("signOutOthers");});all.style.cssText+=";width:100%;margin-top:6px";box.appendChild(all);}
+  if(devSt.busy){var bz=el("div","faint","Working…");bz.style.cssText="font-size:12px;margin-top:8px;text-align:center";box.appendChild(bz);}
+}
 /* ---------- Activity Log viewer (Lijo and Vishak only; read-only; the current tab only, not the Drive archive) ---------- */
 var actSt=null,actTm=null;
 function openActivityLog(){
@@ -2850,6 +2891,7 @@ function toggleMenu(){
   function item(icon,label,fn,cls){var b=el("button",cls||"");b.type="button";b.setAttribute("role","menuitem");b.appendChild(el("span","mi",icon));b.appendChild(document.createTextNode(label));b.onclick=function(){closeMenu();fn();};p.appendChild(b);}
   if(ROLE==="office"||(ROLE==="full"&&canManage()&&canEdit()))item("📖","Quick Guides",openGuides);
   if(ROLE==="full"&&canEdit())item("📜","Activity Log",openActivityLog);
+  if(ROLE==="full"&&canEdit())item("📱","Signed-in devices",openDevices);
   if(ROLE==="full"&&canEdit()){var pn=SOURCES.filter(function(x){return x.st==="Pending";}).length;item("🏷️","Manage sources"+(pn?" ("+pn+" waiting)":""),openManageSources);}
   if(ROLE!=="staff")item("📚","User manual",openManual);
   item("◐","Day / Night",toggleTheme);
