@@ -400,7 +400,7 @@ body.v2 .seg button[aria-pressed="true"]{background:var(--surface);color:var(--f
 </script><script>
 var AGENCIES_SEED=["Direct Booking","Shabeer Ali Booking","Circuit India","Trip With Shinu","Book My Vacation","Chennai Travel Agent","Velvet Royal Travel Agents","Southern Holidays LLP","Plan Your Resorts","Trip Advisor","Wayanadan Traveller","Travel Dude Travel Company","Kraft Your Trip","Boss Luxury Drive","Fools n Dreamers"]; // used only until the server sends the real list (the Sources tab)
 var SOURCES=[]; // [{n:name, st:"Active"|"Pending", h:1 if Shabeer Ali holds the dues, f:"YYYY-MM" from when, a:[merged spellings]}]
-var PAYMODES=["","Cash","UPI","UPI+Cash"], ADVMODES=["Cash","UPI","UPI+Cash"];
+var PAYMODES=["","Cash","UPI","UPI+Cash","Bank Transfer"], ADVMODES=["Cash","UPI","UPI+Cash","Bank Transfer"];
 var MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
 var statusClass={"Booked":"Booked","In-House Booking":"InHouse","Discount":"Discount","Blocked":"Blocked","Available":"Available"};
 
@@ -549,7 +549,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-12-g"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-14-b"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -2532,7 +2532,7 @@ function renderList(){
 /* Export UTRs (Partners): the month's UPI payments as an Excel file, by payment date, to check against the bank account */
 function utrExportCard(){
   var c=el("div","card");c.style.marginTop="12px";c.appendChild(el("h3","","Export UTRs"));
-  var d=el("div","muted","UPI payments received in "+MONTHS[+acctYM.slice(5,7)-1]+" "+acctYM.slice(0,4)+", by payment date — to check against your account. Cash is left out.");d.style.cssText="font-size:12.5px;margin:2px 0 10px";c.appendChild(d);
+  var d=el("div","muted","UPI and bank-transfer payments received in "+MONTHS[+acctYM.slice(5,7)-1]+" "+acctYM.slice(0,4)+", by payment date — to check against your account. Cash is left out.");d.style.cssText="font-size:12.5px;margin:2px 0 10px";c.appendChild(d);
   var LABEL="⬇ Export UTRs (Excel)",b=el("button","btn primary",LABEL);b.type="button";b.style.width="100%";
   b.onclick=function(){
     b.disabled=true;b.textContent="Preparing…";
@@ -2987,7 +2987,7 @@ function shotWarn(){
 function shotJoinUtr(a,b){a=String(a||"").trim();b=String(b||"").replace(/\D/g,"").slice(0,12);if(!b)return a;if(a.replace(/\D/g,"").indexOf(b)>=0)return a;return a?a+", "+b:b;}
 function shotFill(d,c){
   var amt=+c.amount||0,u=String(c.utr||"").replace(/\D/g,"").slice(0,12),adv=c.slot==="adv",had=adv?((+d.advance||0)>0||d.advUtr):((+d.final||0)>0||d.finUtr),add=had&&c.how==="add";
-  var oldMode=adv?d.advMode:d.paymentMode,mode=add&&(oldMode==="Cash"||oldMode==="UPI+Cash")?"UPI+Cash":"UPI";
+  var oldMode=adv?d.advMode:d.paymentMode,mode=add&&(oldMode==="Cash"||oldMode==="UPI+Cash")?"UPI+Cash":(add&&oldMode==="Bank Transfer"?"Bank Transfer":"UPI");
   if(adv){d.advance=add?(+d.advance||0)+amt:amt;d.advUtr=add?shotJoinUtr(d.advUtr,u):u;d.advTxnDate=(add&&d.advTxnDate)?d.advTxnDate:(c.date||"");d.advMode=mode;}
   else{d.final=add?(+d.final||0)+amt:amt;d.finUtr=add?shotJoinUtr(d.finUtr,u):u;d.finTxnDate=(add&&d.finTxnDate)?d.finTxnDate:(c.date||"");d.paymentMode=mode;}
   if(c.acct&&canAcc()){var ak=adv?"advAcct":"finAcct";if(!add||!d[ak])d[ak]=c.acct;}
@@ -3265,8 +3265,8 @@ function accRepCard(){
     body.innerHTML="";var r=accRep;
     if(!r||r.ym!==acctYM){var l=el("div","muted","Loading…");l.style.fontSize="12.5px";body.appendChild(l);return;}
     if(r.err){var e=el("div","muted",r.err);e.style.fontSize="12.5px";body.appendChild(e);return;}
-    var nt=el("div","muted","UPI and UPI+Cash payments by payment date. Cash has no payment date, so it is not counted here. For UPI+Cash the whole amount is counted.");nt.style.cssText="font-size:12px;margin:2px 0 8px";body.appendChild(nt);
-    if(!r.groups.length){var n0=el("div","muted","No UPI payments recorded for this month.");n0.style.fontSize="13px";body.appendChild(n0);return;}
+    var nt=el("div","muted","UPI, UPI+Cash and bank-transfer payments by payment date. Cash has no payment date, so it is not counted here. For UPI+Cash the whole amount is counted.");nt.style.cssText="font-size:12px;margin:2px 0 8px";body.appendChild(nt);
+    if(!r.groups.length){var n0=el("div","muted","No UPI or bank-transfer payments recorded for this month.");n0.style.fontSize="13px";body.appendChild(n0);return;}
     var gs=r.groups.slice().sort(function(a,b){return (a.name===""?1:0)-(b.name===""?1:0)||b.amount-a.amount;});
     gs.forEach(function(g){
       var row=el("button","");row.type="button";row.style.cssText="display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:9px 2px;font:inherit;color:inherit;cursor:pointer";
@@ -3275,7 +3275,7 @@ function accRepCard(){
       g.list.forEach(function(p){var d=el("div","muted");d.style.cssText="font-size:12.5px;padding:3px 0;display:flex;justify-content:space-between;gap:8px";d.appendChild(el("span",null,shotD(p.date)+" · "+(p.guest||"Guest")+" · "+p.type+(p.utr?" · "+p.utr:"")));d.appendChild(el("span",null,INR(p.amount)));det.appendChild(d);});
       body.appendChild(det);row.onclick=function(){det.style.display=det.style.display==="none"?"block":"none";};
     });
-    var tt=el("div");tt.style.cssText="display:flex;justify-content:space-between;border-top:2px solid var(--line);padding:9px 2px 0;font-weight:700";tt.appendChild(el("span",null,"Total received (UPI)"));tt.appendChild(el("span",null,INR(r.total)));body.appendChild(tt);
+    var tt=el("div");tt.style.cssText="display:flex;justify-content:space-between;border-top:2px solid var(--line);padding:9px 2px 0;font-weight:700";tt.appendChild(el("span",null,"Total received (UPI and bank)"));tt.appendChild(el("span",null,INR(r.total)));body.appendChild(tt);
     if(r.undated>0){var ud=el("div","faint",r.undated+" UPI payment"+(r.undated===1?"":"s")+" for stays this month "+(r.undated===1?"has":"have")+" no payment date and "+(r.undated===1?"is":"are")+" not counted.");ud.style.cssText="font-size:12px;margin-top:6px";body.appendChild(ud);}
   }
   if(!accRep||accRep.ym!==acctYM){var ym=acctYM;srvRun("accountReport",[ym,AUTH],function(res){
@@ -3492,9 +3492,9 @@ function renderForm(){
     s.appendChild(ar);
     var advX=el("div");advX.id="advX";
     var advRow=el("div","row2 keep");advRow.appendChild(payDate("Advance payment date",d.advTxnDate,function(v){d.advTxnDate=v;}));advX.appendChild(advRow);
-    advX.appendChild(utrField("Advance UTR number(s)",d.advUtr,function(v){d.advUtr=v;}));
+    advX.appendChild(utrField("Advance UTR number(s)",d.advUtr,function(v){d.advUtr=v;},function(){return d.advMode==="Bank Transfer";}));
     if(canAcc())advX.appendChild(accField(d,"advAcct",renderForm));
-    advX.insertBefore(utrHint(d.advLegacy||!UTR_REQ?(d.advLegacy&&UTR_REQ?"Earlier booking — advance date and UTR are optional.":"Enter UTR number if available"):"UTR number is mandatory"),advX.firstChild);
+    advX.insertBefore(utrHintId("advHint",d.advLegacy||!UTR_REQ?(d.advLegacy&&UTR_REQ?"Earlier booking — advance date and UTR are optional.":"Enter UTR number if available"):"UTR number is mandatory"),advX.firstChild);
     s.appendChild(advX);
     s.appendChild(payHead("At checkout"));
     var cr=el("div","row2 keep");
@@ -3504,7 +3504,7 @@ function renderForm(){
     var finX=el("div");finX.id="finX";
     var fr2=el("div","row2 keep");
     fr2.appendChild(payDate("Checkout payment date",d.finTxnDate,function(v){d.finTxnDate=v;}));
-    finX.appendChild(fr2);finX.appendChild(utrField("Checkout UTR number(s)",d.finUtr,function(v){d.finUtr=v;}));if(canAcc())finX.appendChild(accField(d,"finAcct",renderForm));finX.insertBefore(utrHint(UTR_REQ?"UTR number is mandatory":"Enter UTR number if available"),finX.firstChild);s.appendChild(finX);
+    finX.appendChild(fr2);finX.appendChild(utrField("Checkout UTR number(s)",d.finUtr,function(v){d.finUtr=v;},function(){return d.paymentMode==="Bank Transfer";}));if(canAcc())finX.appendChild(accField(d,"finAcct",renderForm));finX.insertBefore(utrHintId("finHint",UTR_REQ?"UTR number is mandatory":"Enter UTR number if available"),finX.firstChild);s.appendChild(finX);
     syncPay();
     }
     s.appendChild(requestField(d));
@@ -3738,29 +3738,35 @@ function refundErr(st,total){return (total-st.forfeited)>0?refCheckJS("Refund pa
 function syncTok(){var d=tentDraft;if(!d)return;var x=document.getElementById("tokX"),t=document.getElementById("tokDt"),on=(+d.token||0)>0;if(x)x.style.display=on?"":"none";if(t)t.style.visibility=on?"":"hidden";}
 function tokErr(d){var on=(+d.token||0)>0;if(!on)return null;return refCheckJS("Token payment date","Token UTR number","token",UTR_REQ&&!d.tokLegacy,d.tokenDate,d.tokenUtr);}
 function refCheckJS(ld,lu,name,req,dt,u){var ul=utrList(u);if(!req&&!dt&&!ul.length)return null;if(!dt)return [ld,"Choose the date of the "+name+" payment."];if(dt>today)return [ld,"The "+name+" payment date cannot be in the future."];if(!ul.length||!ul.every(function(x){return /^\d{12}$/.test(x);}))return [lu,"Enter the 12-digit UTR number of the "+name+" UPI payment (for more than one, keep typing — each is 12 digits)."];return null;}
+function utrHintId(id,t){var n=utrHint(t);n.id=id;n.setAttribute("data-orig",t);return n;}
 function utrHint(t){var n=el("div","faint",t);n.style.cssText="font-size:12px;margin:-2px 2px 8px";return n;}
 function payHead(t){var h=el("div","muted",t);h.style.cssText="font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;margin:8px 2px 8px";return h;}
 function payDate(label,val,on){var f=inputField(label,"date",val||"",on);var i=f.querySelector("input");i.max=today;i.onchange=function(){on(i.value);};return f;}
-function utrField(label,val,on){var f=inputField(label,"text",val||"",on,"12-digit UTR (add a second one if needed)");var i=f.querySelector("input");i.autocomplete="off";i.setAttribute("inputmode","numeric");
-  // digits only; a second UTR simply continues after the 12th digit (", " is inserted for you)
-  i.oninput=function(){var d=i.value.replace(/\D/g,""),parts=[];for(var k=0;k<d.length;k+=12)parts.push(d.slice(k,k+12));var c=parts.join(", ");if(c!==i.value)i.value=c;on(c);};return f;}
+function utrField(label,val,on,bank){var f=inputField(label,"text",val||"",on,"12-digit UTR (add a second one if needed)");var i=f.querySelector("input");i.autocomplete="off";i.setAttribute("inputmode","numeric");
+  if(bank){i.setAttribute("data-bank","1");i.placeholder=bank()?"UTR / reference number (12–22 letters and digits)":"12-digit UTR (add a second one if needed)";}
+  // UPI: digits only; a second UTR simply continues after the 12th digit (", " is inserted for you).
+  // Bank transfer: letters and digits in capitals (IMPS / NEFT / RTGS references); a second one is separated by a comma or space.
+  i.oninput=function(){if(bank&&bank()){var c=i.value.toUpperCase().replace(/[^A-Z0-9,; ]/g,"").replace(/[;]/g,",");if(c!==i.value)i.value=c;on(c);return;}
+    var d=i.value.replace(/\D/g,""),parts=[];for(var k=0;k<d.length;k+=12)parts.push(d.slice(k,k+12));var c2=parts.join(", ");if(c2!==i.value)i.value=c2;on(c2);};
+  if(bank)i.setAttribute("inputmode","text");return f;}
 function utrList(v){return String(v||"").split(/[\s,;]+/).filter(function(x){return x;});}
 function advOn(d){return (+d.advance||0)>0;}
 function advUpi(d){return advOn(d)&&d.advMode!=="Cash";} // a cash advance has no payment date or UTR
-function finOn(d){return (+d.final||0)>0&&String(d.paymentMode||"").indexOf("UPI")===0;}
-function syncPay(){var d=draft;if(!d)return;var a=document.getElementById("advX"),f=document.getElementById("finX"),m=document.getElementById("advModeF");if(a)a.style.display=advUpi(d)?"":"none";if(m)m.style.visibility=advOn(d)?"":"hidden";if(f)f.style.display=finOn(d)?"":"none";}
+function finOn(d){var m=String(d.paymentMode||"");return (+d.final||0)>0&&(m.indexOf("UPI")===0||m==="Bank Transfer");}
+function syncPay(){var d=draft;if(!d)return;var ph=function(id,bk){var x=document.querySelector("#"+id+" input[data-bank]");if(x)x.placeholder=bk?"UTR / reference number (12–22 letters and digits)":"12-digit UTR (add a second one if needed)";x&&x.setAttribute("inputmode",bk?"text":"numeric");};ph("advX",d.advMode==="Bank Transfer");ph("finX",d.paymentMode==="Bank Transfer");[["advHint",d.advMode==="Bank Transfer"],["finHint",d.paymentMode==="Bank Transfer"]].forEach(function(h){var n=document.getElementById(h[0]);if(n)n.textContent=h[1]?"Bank transfer: reference number is optional for now (if you enter one, 12–22 letters and digits)":n.getAttribute("data-orig");});var a=document.getElementById("advX"),f=document.getElementById("finX"),m=document.getElementById("advModeF");if(a)a.style.display=advUpi(d)?"":"none";if(m)m.style.visibility=advOn(d)?"":"hidden";if(f)f.style.display=finOn(d)?"":"none";}
 function payErr(d){
   if(d.status==="Blocked"||(d.status==="In-House Booking"&&d.comp))return null;
-  var one=function(lbl,on,req,dt,u,name){if(!on)return null;
+  var one=function(lbl,on,req,dt,u,name,bank){if(!on)return null;
     if(!req&&!dt&&!utrList(u).length)return null; // not required and nothing entered
     if(!dt)return [lbl+" payment date","Choose the date of the "+name+" payment."];
     if(dt>today)return [lbl+" payment date","The "+name+" payment date cannot be in the future."];
-    var ul=utrList(u);if(!ul.length||!ul.every(function(x){return /^\d{12}$/.test(x);}))return [lbl+" UTR number","Enter the 12-digit UTR number of the "+name+" UPI payment (for more than one, keep typing — each is 12 digits)."];
+    var ul=utrList(u);if(bank){if(!ul.length)return null;if(!ul.every(function(x){return /^[A-Za-z0-9]{12,22}$/.test(x);}))return [lbl+" UTR number","Enter the UTR / reference number of the "+name+" bank transfer (12 to 22 letters and digits; for more than one, separate them with a comma)."];return null;}
+    if(!ul.length||!ul.every(function(x){return /^\d{12}$/.test(x);}))return [lbl+" UTR number","Enter the 12-digit UTR number of the "+name+" UPI payment (for more than one, keep typing — each is 12 digits)."];
     return null;};
   var legacy=!!d.advLegacy; // earlier booking made before UTRs existed: advance details may stay blank
   if(advOn(d)&&!d.advMode&&!legacy)return ["Advance payment mode","Choose how the advance was paid."];
   if(advOn(d)&&d.advLock&&d.advMode==="Cash")return ["Advance payment mode","This advance already has a UTR number saved, so it can't be changed to Cash."];
-  return one("Advance",advUpi(d),UTR_REQ&&!legacy,d.advTxnDate,d.advUtr,"advance")||one("Checkout",finOn(d),UTR_REQ,d.finTxnDate,d.finUtr,"checkout");
+  return one("Advance",advUpi(d),UTR_REQ&&!legacy,d.advTxnDate,d.advUtr,"advance",d.advMode==="Bank Transfer")||one("Checkout",finOn(d),UTR_REQ,d.finTxnDate,d.finUtr,"checkout",d.paymentMode==="Bank Transfer");
 }
 function dupConfirm(msg,onYes){
   var ov=el("div");ov.style.cssText="position:fixed;inset:0;background:rgba(20,26,20,.55);z-index:120;display:grid;place-items:center;padding:20px";
