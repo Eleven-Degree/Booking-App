@@ -256,11 +256,12 @@ table.tally tr.tot td{font-weight:700;border-bottom:none;border-top:2px solid va
 .loading.first img.pulse-logo:not(.logo-white){display:none!important}
 .loading.first img.logo-white{display:block!important;width:min(300px,68%);max-width:none;margin-bottom:0}
 .loading.first .load-welcome{display:none}
-/* like the website: the logo fades in softly (no zoom), and when the app is ready the green screen fades away */
-.loading.first img.logo-white{animation:logoIn 1.1s ease-out both}
-.loading{transition:opacity .5s ease}
+/* like the website: the logo grows in from 80% while brightening (then breathes gently if loading takes longer), and when the app is ready the green screen fades away */
+.loading.first img.logo-white{animation:logoIn .7s ease-out both,logoBreath 1.8s ease-in-out .7s infinite}
+.loading{transition:opacity .35s ease}
 .loading.out{opacity:0;pointer-events:none}
-@keyframes logoIn{0%{opacity:0}60%{opacity:.75}100%{opacity:1}}
+@keyframes logoIn{0%{opacity:.55;transform:scale(.8)}100%{opacity:1;transform:scale(1)}}
+@keyframes logoBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
 .loading.first .load-msg{color:#C9D8C4}
 .loading.first.failed .load-msg{color:#E4EDE0}
 .loading.failed{cursor:pointer}
@@ -562,7 +563,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-14-c"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-14-d"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -713,11 +714,11 @@ function themeBar(green){ // phone status bar colour: green while the welcome sc
     else{var o=m.getAttribute("data-orig");if(o!==null){m.content=o||getComputedStyle(document.body).backgroundColor;m.removeAttribute("data-orig");}}}catch(e){}
 }
 var splashT0=0;
-// the first green screen stays at least ~0.6 s (so it never just flashes), then fades away; any later hiding is immediate
+// the first green screen stays at least ~0.7 s (so it never just flashes), then fades away; any later hiding is immediate
 function hideSplash(){var ld=document.getElementById("loading");if(!ld||ld.hidden)return;
   if(!ld.classList.contains("first")||ld.classList.contains("failed")){ld.hidden=true;return;}
-  var wait=Math.max(0,600-(Date.now()-(splashT0||0)));
-  setTimeout(function(){ld.classList.add("out");setTimeout(function(){if(ld.classList.contains("out")){ld.hidden=true;ld.classList.remove("out");}},520);},wait);}
+  var wait=Math.max(0,700-(Date.now()-(splashT0||0)));
+  setTimeout(function(){ld.classList.add("out");setTimeout(function(){if(ld.classList.contains("out")){ld.hidden=true;ld.classList.remove("out");}},380);},wait);}
 function load(show){
   lastLoad=Date.now();
   var ld=document.getElementById("loading");
