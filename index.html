@@ -65,7 +65,7 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#10150F; --surface:#1A2118; --surface-2:#222B20; --ink:#ECEAE0; --muted:#A3AC9F;
-  --faint:#79836F; --line:#2D3729; --accent:#CBA868; --accent-ink:#D9BC85; --forest:#9FC2A8;
+  --faint:#8B957F; --line:#2D3729; --accent:#CBA868; --accent-ink:#D9BC85; --forest:#9FC2A8;
   --shadow:rgba(0,0,0,.4); --ovbg:rgba(16,21,15,.72);
   --s-available:#5FB37D; --s-available-bg:#1C3326;
   --s-booked:#E0765E;    --s-booked-bg:#3A201A; --s-b2b:#4A2A22;
@@ -76,7 +76,7 @@
 }}
 :root[data-theme="dark"]{
   --bg:#10150F; --surface:#1A2118; --surface-2:#222B20; --ink:#ECEAE0; --muted:#A3AC9F;
-  --faint:#79836F; --line:#2D3729; --accent:#CBA868; --accent-ink:#D9BC85; --forest:#9FC2A8;
+  --faint:#8B957F; --line:#2D3729; --accent:#CBA868; --accent-ink:#D9BC85; --forest:#9FC2A8;
   --shadow:rgba(0,0,0,.4); --ovbg:rgba(16,21,15,.72);
   --s-available:#5FB37D; --s-available-bg:#1C3326;
   --s-booked:#E0765E;    --s-booked-bg:#3A201A; --s-b2b:#4A2A22;
@@ -275,6 +275,7 @@ table.tally tr.tot td{font-weight:700;border-bottom:none;border-top:2px solid va
 @media (prefers-reduced-motion:reduce){.loading .pulse-logo,.loading.first img.logo-white{animation:none;opacity:1}.loading{transition:none}}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--forest);color:#fff;padding:10px 18px;border-radius:999px;font-weight:600;font-size:13px;z-index:80;box-shadow:0 6px 24px var(--shadow)}
 :root[data-theme="dark"] .toast{color:#10150F}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .toast{color:#10150F}}
 .toast[hidden]{display:none}
 @media(max-width:430px){.row2{grid-template-columns:1fr}.row2.keep{grid-template-columns:1fr 1fr}.barrow{grid-template-columns:90px 1fr auto}.brow .when{min-width:78px}}
 /* NARROW PHONES / LARGE TEXT: rows wrap instead of overlapping, tiles wrap their small text, the top bar squeezes */
@@ -368,6 +369,9 @@ body.v2 .v2pills button[aria-pressed="true"]{background:var(--forest);color:var(
 body.v2 .seg{background:var(--surface-2);border-radius:999px;padding:3px;gap:0;flex-wrap:nowrap}
 body.v2 .seg button{flex:1;border:0;background:none;border-radius:999px;padding:9px 8px}
 body.v2 .seg button[aria-pressed="true"]{background:var(--surface);color:var(--forest);box-shadow:0 1px 3px var(--shadow)}
+/* night mode: the older "dark text on the pressed button" rule above (for the solid green button) must not win over the new look's dark pill */
+:root[data-theme="dark"] body.v2 .seg button[aria-pressed="true"]{color:var(--forest)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body.v2 .seg button[aria-pressed="true"]{color:var(--forest)}}
 </style>
 </head>
 <body>
@@ -562,7 +566,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-14-f"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-15-b"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -683,6 +687,8 @@ function buildDarkLogo(){
     x.putImageData(im,0,0);
     var url=c.toDataURL("image/png");
     var a=document.querySelector(".brand img.logo-dark"),b2=document.getElementById("loadLogoDark");
+    var wl=document.getElementById("loadLogoWhite"),wsrc=wl&&wl.getAttribute("src");   // night mode: the same white logo (lime ring) as the welcome screen
+    if(wsrc)url=wsrc;
     if(a)a.src=url;if(b2)b2.src=url;
     document.documentElement.classList.add("has-dark-logo");
   }catch(e){} // if anything blocks canvas, the CSS fallback (plain lightness flip) is used instead
@@ -3614,7 +3620,7 @@ function guestsSection(d,compOn){
     var val=el("b","",String(get()));val.style.cssText="min-width:24px;text-align:center";
     var minus,plus;
     function fade(){var v=get();[[minus,v<=lo],[plus,v>=hi]].forEach(function(p){p[0].disabled=p[1];p[0].style.opacity=p[1]?".3":"1";p[0].style.cursor=p[1]?"default":"pointer";});}
-    function bt(txt,dlt){var b=el("button","",txt);b.type="button";b.setAttribute("aria-label",dlt>0?"More":"Fewer");b.style.cssText="width:28px;height:28px;border-radius:8px;border:1px solid var(--line);background:#fff;color:#1f2a24;font-weight:700;padding:0";b.onclick=function(){var v=Math.max(lo,Math.min(hi,get()+dlt));set(v);val.textContent=String(v);d.gSet=true;total();renderBal();fade();};return b;}
+    function bt(txt,dlt){var b=el("button","",txt);b.type="button";b.setAttribute("aria-label",dlt>0?"More":"Fewer");b.style.cssText="width:28px;height:28px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;padding:0";b.onclick=function(){var v=Math.max(lo,Math.min(hi,get()+dlt));set(v);val.textContent=String(v);d.gSet=true;total();renderBal();fade();};return b;}
     minus=bt("−",-1);plus=bt("+",1);
     st.appendChild(minus);st.appendChild(val);st.appendChild(plus);fade();r.appendChild(st);
     if(priceKey&&!compOn){var p=el("input");p.type="number";p.min="0";p.inputMode="numeric";p.placeholder="₹ price";p.style.cssText="min-width:0;width:100%;padding:9px 9px;font-size:15px;text-align:right;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;font-family:inherit";var it=gItem(d,priceKey);p.value=it&&it.price?it.price:"";
