@@ -159,6 +159,17 @@ section[hidden]{display:none}
 .blist{display:flex;flex-direction:column;gap:9px}
 .brow{display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-align:left;width:100%;color:inherit}
 .brow:hover{border-color:var(--accent)}
+.scard{background:var(--surface);border:1px solid var(--line);border-radius:12px;width:100%}
+.scard:hover{border-color:var(--accent)}
+.scard.od{background:var(--s-booked-bg);border:1.5px solid var(--s-booked)}
+.scbox{padding:0 14px 12px}
+.scrq{background:var(--s-discount-bg);border-left:3px solid var(--s-discount);padding:6px 9px;font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.scrq b{color:var(--s-discount);font-weight:600}
+.scex{font-size:13px;margin-top:7px;color:var(--ink);line-height:1.4}
+.scex b{font-weight:600}
+.scid{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;padding-top:9px;border-top:1px solid var(--line)}
+.scidt{font-size:12.5px;min-width:0}.scidt b{display:block;font-size:13px;font-weight:600;color:var(--ink)}
+.scid .btn{flex:0 0 auto;min-width:0;padding:9px 14px;min-height:44px;font-size:14px}
 .brow .when{min-width:96px}
 .brow .when .d{font-weight:600;font-variant-numeric:tabular-nums}
 .brow .when .n{font-size:12px;color:var(--faint)}
@@ -574,7 +585,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-16-b"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-16-c"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -1735,8 +1746,28 @@ function openPriorStays(b){
 }
 /* One booking with odd data must not blank the whole list: a row that cannot be drawn becomes a small grey line and the rest still show. */
 function bookingRow(b,opts){
-  try{return bookingRow0(b,opts);}
+  try{var r0=bookingRow0(b,opts);return(ROLE==="staff"&&b.status!=="Blocked")?staffCard(b,r0):r0;}
   catch(e){noteErr(e);var r=el("div","brow");r.style.cssText="color:var(--muted);font-size:13px;cursor:default";r.textContent="Couldn't show one booking"+(b&&b.checkIn?" ("+b.checkIn+")":"")+" — tap ⟳ to reload";return r;}
+}
+/* Staff Today card: the usual row, plus the special request (2 lines), the extras, and a button to add a guest ID right here.
+   Tapping anywhere else on the card still opens the detail window. */
+function staffCard(b,row){
+  var w=el("div","scard");
+  row.style.cssText="border:0;border-radius:12px 12px 0 0;background:transparent";
+  w.appendChild(row);if(row.classList.contains("overdue"))w.classList.add("od");
+  var ex=(b.extraItems||[]).filter(function(it){return !isGItem(it)&&(+it.qty||0)>0;}).map(function(it){return it.name+((+it.qty)>1?" ×"+(+it.qty):"");});
+  var rq=String(b.specialRequests||"").trim();
+  var box=el("div","scbox");
+  if(rq){var r=el("div","scrq");r.appendChild(el("b","","Request: "));r.appendChild(document.createTextNode(rq.replace(/\s*\n+\s*/g,"; ")));box.appendChild(r);}
+  if(ex.length){var e=el("div","scex");e.appendChild(el("b","","Extras: "));e.appendChild(document.createTextNode(ex.join(", ")));box.appendChild(e);}
+  if(rq||ex.length){box.style.cursor="pointer";box.onclick=function(){openForm(b.checkIn);};}
+  var idr=el("div","scid");
+  var lab=el("div","scidt");lab.appendChild(el("b","","Guest ID"));var st=el("span","",b.idLink?"Added — tap the card to view":"Not added yet");st.style.color=b.idLink?"var(--s-available)":"var(--faint)";lab.appendChild(st);
+  lab.style.cursor="pointer";lab.onclick=function(){openForm(b.checkIn);};
+  var bt=el("button","btn"+(b.idLink?"":" primary"),b.idLink?"+ Add another":"Add ID");bt.type="button";
+  bt.onclick=function(ev){ev.stopPropagation();pickAndUploadIdFor(b,bt,st);};
+  idr.appendChild(lab);idr.appendChild(bt);box.appendChild(idr);
+  w.appendChild(box);return w;
 }
 function bookingRow0(b,opts){
   opts=opts||{};
@@ -1754,7 +1785,7 @@ function bookingRow0(b,opts){
   else if(opts.checkin&&canEdit()&&b.status!=="Blocked"){var cb=el("span","cibtn"+(opts.slot?" hd":"")+(arrLate?" late warn":""));cb.textContent="Check in";if(arrLate)cb.title="Check-in is late";cb.onclick=function(e){e.stopPropagation();quickCheckIn(b,cb);};(opts.slot||who).appendChild(cb);}
   if(opts.wa&&b.status!=="Blocked"&&ROLE==="office")who.appendChild(waControl(b));
   if(opts.guests){var gi=guestInfo(b);if(gi){var gl=el("div","ct");gl.style.cssText="color:var(--ink);font-weight:600";gl.textContent="👥\u00a0"+gi.total+" guest"+(gi.total===1?"":"s")+" · "+guestParts(gi);who.appendChild(gl);}}
-  if((b.specialRequests||"").trim()&&b.status!=="Blocked"){var sr=el("div","ct");sr.style.cssText="color:var(--s-discount);font-weight:600";sr.textContent="📝 Special request";who.appendChild(sr);}
+  if((b.specialRequests||"").trim()&&b.status!=="Blocked"&&ROLE!=="staff"){var sr=el("div","ct");sr.style.cssText="color:var(--s-discount);font-weight:600";sr.textContent="📝 Special request";who.appendChild(sr);}
   if(depLate&&b.status!=="Blocked"&&isChargeable(b)){var dueAmt=ROLE==="staff"?(+b.collect||0):(amountPending(b)?0:balance(b));if(dueAmt>0){row.classList.add("overdue");who.appendChild(el("div","odue","Due "+INR(dueAmt)+" · after 2 PM"));}}
   row.appendChild(who);
   if(b.status==="Blocked"){row.appendChild(chip("Blocked"));return row;}
@@ -4023,6 +4054,31 @@ function pickAndUploadId(btn){
     };
     if(out&&out.size>4*1024*1024){btn.disabled=false;btn.textContent=draft.idLink?"Add ID":"Upload ID";toast(f.type==="application/pdf"?"This PDF is over 4 MB. Please upload a photo of the ID instead.":"This file is too large and could not be reduced. Please take a normal photo.");return;}
     rdr.readAsDataURL(out);
+    });
+  };
+  inp.click();
+}
+function pickAndUploadIdFor(b,btn,stEl){
+  var idle=function(){btn.disabled=false;btn.textContent=b.idLink?"+ Add another":"Add ID";};
+  var inp=document.createElement("input");inp.type="file";inp.accept="image/*,application/pdf";
+  inp.onchange=function(){
+    var f=inp.files&&inp.files[0];if(!f)return;
+    if(f.type==="application/pdf"&&f.size>4*1024*1024){toast("This PDF is over 4 MB. Please upload a photo of the ID instead.");return;}
+    if(f.size>25*1024*1024){toast("This file is too large (over 25 MB). Please take a normal photo.");return;}
+    btn.disabled=true;btn.textContent="Uploading…";if(stEl){stEl.textContent="Uploading…";stEl.style.color="var(--faint)";}
+    var fail=function(m){idle();if(stEl){stEl.textContent=b.idLink?"Added — tap the card to view":"Not added yet";stEl.style.color=b.idLink?"var(--s-available)":"var(--faint)";}toast(m);};
+    shrinkImage(f,function(out,newName){
+      if(out&&out.size>4*1024*1024){fail(f.type==="application/pdf"?"This PDF is over 4 MB. Please upload a photo of the ID instead.":"This file is too large and could not be reduced. Please take a normal photo.");return;}
+      var rdr=new FileReader();
+      rdr.onload=function(){
+        var b64=String(rdr.result).split(",")[1];
+        google.script.run.withSuccessHandler(function(res){
+          if(res&&res.ok){b.idLink=res.link||b.idLink||"added";idle();if(stEl){stEl.textContent="Added — tap the card to view";stEl.style.color="var(--s-available)";}btn.className="btn";toast("ID uploaded");load();}
+          else fail((res&&res.error)||"Upload failed.");
+        }).withFailureHandler(function(e){fail("Upload failed — check your connection and try again.");})
+         .uploadGuestId({checkIn:b.checkIn,checkOut:b.checkOut,guest:b.guestName||"",filename:newName||f.name,mimeType:newName?"image/jpeg":f.type,dataBase64:b64},AUTH);
+      };
+      rdr.readAsDataURL(out);
     });
   };
   inp.click();
