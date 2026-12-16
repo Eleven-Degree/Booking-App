@@ -25,7 +25,7 @@
     var url=window.ED_API;
     var done=false;
     function bad(m){if(done)return;done=true;try{fail(new Error(m));}catch(e){}}
-    var ac=window.AbortController?new AbortController():null,tmo=setTimeout(function(){if(ac)ac.abort();bad("This is taking too long. Check the connection and try again.");},60000);
+    var ac=window.AbortController?new AbortController():null,tmo=setTimeout(function(){if(ac)ac.abort();bad("This is taking too long. Check the connection and try again.");},({readExpensePhoto:115000})[fn]||60000);
     fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({api:"rpc",fn:fn,args:args}),redirect:"follow",credentials:"omit",cache:"no-store",signal:ac?ac.signal:undefined})
       .then(function(r){return r.text();})
       .then(function(t){
@@ -585,7 +585,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-17-a"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-17-c"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -1265,7 +1265,7 @@ function srvRun(name,args,ok,fail,ms){
   var done=false,t=setTimeout(function(){if(!done){done=true;fail("Taking too long — check your connection, tap ⟳ and look before trying again.");}},ms||45000);
   function end(){done=true;clearTimeout(t);}
   try{
-    var r=google.script.run.withSuccessHandler(function(res){if(done)return;end();ok(res);}).withFailureHandler(function(){if(done)return;end();fail("Could not reach the server — check your connection and try again.");});
+    var r=google.script.run.withSuccessHandler(function(res){if(done)return;end();ok(res);}).withFailureHandler(function(e){if(done)return;end();var m=String((e&&e.message)||"").replace(/^(Error|Exception):\s*/,"").slice(0,140);fail(!m||m==="Could not reach the server."?"Could not reach the server — check your connection and try again.":m);});
     if(typeof r[name]!=="function"){end();fail("The server script is out of date. Deploy the latest Code.gs as a new version, then reload the app.");return;}
     r[name].apply(r,args);
   }catch(e){if(!done){end();fail("Could not send — "+String((e&&e.message)||e).slice(0,80));}}
@@ -1280,27 +1280,58 @@ function mxSim(a,b){a=mxNorm(a);b=mxNorm(b);if(!a||!b)return false;if(a===b)retu
   if(a.length>=3&&b.length>=3&&(a.indexOf(b)>=0||b.indexOf(a)>=0))return true;
   var ta=a.split(" "),tb=b.split(" "),n=0;ta.forEach(function(t){if(tb.indexOf(t)>=0)n++;});return n/Math.min(ta.length,tb.length)>=0.5;}
 function mxWeekText(w){return mxShort(w.start)+" – "+mxShort(w.end);}
+var mxInp=null;
+// any picture -> JPEG, max 1600 px (also HEIC/HEIF from an iPhone, which Safari can draw even when the file type is blank or "heic")
+function mxToJpeg(file,cb){
+  var img=new Image(),u=URL.createObjectURL(file),done=false;
+  function fin(b){if(done)return;done=true;try{URL.revokeObjectURL(u);}catch(e){}cb(b);}
+  img.onload=function(){
+    try{
+      var steps=[[1600,.85],[1400,.7],[1200,.6],[1000,.5]];
+      (function attempt(i){
+        var m=steps[i][0],sc=Math.min(1,m/Math.max(img.width,img.height)),cv=document.createElement("canvas");
+        cv.width=Math.max(1,Math.round(img.width*sc));cv.height=Math.max(1,Math.round(img.height*sc));
+        var cx=cv.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,cv.width,cv.height);cx.drawImage(img,0,0,cv.width,cv.height);
+        cv.toBlob(function(b){if(b&&b.size>4*1024*1024&&i<steps.length-1){attempt(i+1);return;}fin(b);},"image/jpeg",steps[i][1]);
+      })(0);
+    }catch(e){fin(null);}
+  };
+  img.onerror=function(){fin(null);};
+  img.src=u;
+}
 function mxPickPhoto(btn,st,done){
-  var inp=document.createElement("input");inp.type="file";inp.accept="image/*";
+  // one hidden input kept in the page: on iPhone a picker that is created and never attached can lose its "change" event, so nothing happens after choosing a photo
+  if(!mxInp){mxInp=document.createElement("input");mxInp.type="file";mxInp.accept="image/*";mxInp.style.display="none";document.body.appendChild(mxInp);}
+  var inp=mxInp;inp.value="";
+  var idle=function(){btn.disabled=false;btn.textContent="📷 Read from notebook photo";};
   inp.onchange=function(){
     var f=inp.files&&inp.files[0];if(!f)return;
-    if(f.size>25*1024*1024){toast("This file is too large (over 25 MB). Please take a normal photo.");return;}
-    var idle=function(){btn.disabled=false;btn.textContent="📷 Read from notebook photo";};
-    btn.disabled=true;btn.textContent="Reading the photo… this can take up to a minute";
-    shrinkImage(f,function(out,newName){
-      if(!out||out.size>4*1024*1024){idle();toast("This photo is too large and could not be reduced. Please take a normal photo.");return;}
-      try{if(mxPhotoUrl)URL.revokeObjectURL(mxPhotoUrl);mxPhotoUrl=URL.createObjectURL(out);}catch(e){mxPhotoUrl="";}
-      var rdr=new FileReader();
-      rdr.onload=function(){
-        var b64=String(rdr.result).split(",")[1];
-        srvRun("readExpensePhoto",[{dataBase64:b64,mimeType:out.type||"image/jpeg",weekStart:st.week},AUTH],function(res){
-          idle();
-          if(!res||!res.ok){toast((res&&res.error)||"Could not read the photo.");return;}
-          mxFillFromPhoto(st,res);toast(st.review.nothingNew?"Everything on this page is already saved or on the form.":"Read "+res.days.length+" day"+(res.days.length===1?"":"s")+" — please check the lines");done();
-        },function(m){idle();toast(m);},100000);
-      };
-      rdr.readAsDataURL(out);
-    });
+    var guard=null,dead=false;
+    function fail(m){dead=true;if(guard)clearTimeout(guard);idle();toast(m);}
+    try{
+      if(f.size>25*1024*1024){toast("This file is too large (over 25 MB). Please take a normal photo.");return;}
+      btn.disabled=true;btn.textContent="Preparing the photo…";toast("Photo chosen — preparing it…");
+      guard=setTimeout(function(){if(!dead)fail("The photo could not be prepared. Try another photo, or take a screenshot of it and use that.");},30000);
+      mxToJpeg(f,function(out){
+        if(dead)return;
+        if(!out||!out.size){fail("This photo could not be opened. On iPhone, try Settings → Camera → Formats → Most Compatible, or take a screenshot of the page and choose that.");return;}
+        if(out.size>4*1024*1024){fail("This photo is too large and could not be reduced. Please take a normal photo.");return;}
+        try{if(mxPhotoUrl)URL.revokeObjectURL(mxPhotoUrl);mxPhotoUrl=URL.createObjectURL(out);}catch(e){mxPhotoUrl="";}
+        var rdr=new FileReader();
+        rdr.onerror=function(){fail("The photo could not be read from your phone. Try again.");};
+        rdr.onload=function(){
+          if(dead)return;
+          clearTimeout(guard);btn.textContent="Reading the photo… this can take up to a minute";
+          var b64=String(rdr.result).split(",")[1];
+          srvRun("readExpensePhoto",[{dataBase64:b64,mimeType:"image/jpeg",weekStart:st.week},AUTH],function(res){
+            idle();
+            if(!res||!res.ok){toast((res&&res.error)||"Could not read the photo.");return;}
+            mxFillFromPhoto(st,res);toast(st.review.nothingNew?"Everything on this page is already saved or on the form.":"Read "+res.days.length+" day"+(res.days.length===1?"":"s")+" — please check the lines");done();
+          },function(m){idle();toast(m);},100000);
+        };
+        rdr.readAsDataURL(out);
+      });
+    }catch(e){fail("Could not start reading the photo ("+String((e&&e.message)||e).slice(0,60)+"). Please try again.");}
   };
   inp.click();
 }
