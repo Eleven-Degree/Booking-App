@@ -585,7 +585,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-16-d"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-16-f"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -1261,8 +1261,8 @@ var RIDS={};
 function ridP(kind,p){var sig=JSON.stringify(p),o=RIDS[kind];if(!o||o.sig!==sig)o=RIDS[kind]={sig:sig,id:"r"+Date.now().toString(36)+Math.random().toString(36).slice(2,10)};p.rid=o.id;return p;}
 function ridDone(kind){delete RIDS[kind];}
 /* Calls a server function and always ends: success, failure, a missing function (Code.gs not deployed yet) or a call that never comes back. */
-function srvRun(name,args,ok,fail){
-  var done=false,t=setTimeout(function(){if(!done){done=true;fail("Taking too long — check your connection, tap ⟳ and look before trying again.");}},45000);
+function srvRun(name,args,ok,fail,ms){
+  var done=false,t=setTimeout(function(){if(!done){done=true;fail("Taking too long — check your connection, tap ⟳ and look before trying again.");}},ms||45000);
   function end(){done=true;clearTimeout(t);}
   try{
     var r=google.script.run.withSuccessHandler(function(res){if(done)return;end();ok(res);}).withFailureHandler(function(){if(done)return;end();fail("Could not reach the server — check your connection and try again.");});
@@ -1270,9 +1270,65 @@ function srvRun(name,args,ok,fail){
     r[name].apply(r,args);
   }catch(e){if(!done){end();fail("Could not send — "+String((e&&e.message)||e).slice(0,80));}}
 }
-/* ---------- add several expenses (or guest expenses) at once: one line per entry, its own date, max 20 ---------- */
-var MX_MAX=20,mxDraft=null;
+/* ---------- add several expenses (or guest expenses) at once: one line per entry, its own date, max 40 ---------- */
+var MX_MAX=40,mxDraft=null,mxPhotoUrl="";
 function mxShort(d){return (+d.slice(8,10))+" "+MONTHS[+d.slice(5,7)-1].slice(0,3);}
+function mxAdd(s,n){var d=new Date(Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10)+n));return d.getUTCFullYear()+"-"+("0"+(d.getUTCMonth()+1)).slice(-2)+"-"+("0"+d.getUTCDate()).slice(-2);}
+function mxMon(s){var d=new Date(Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10)));return mxAdd(s,-((d.getUTCDay()+6)%7));}
+function mxNorm(s){return String(s||"").toLowerCase().replace(/\([^)]*\)/g," ").replace(/[^a-z0-9]+/g," ").trim();}
+function mxSim(a,b){a=mxNorm(a);b=mxNorm(b);if(!a||!b)return false;if(a===b)return true;
+  if(a.length>=3&&b.length>=3&&(a.indexOf(b)>=0||b.indexOf(a)>=0))return true;
+  var ta=a.split(" "),tb=b.split(" "),n=0;ta.forEach(function(t){if(tb.indexOf(t)>=0)n++;});return n/Math.min(ta.length,tb.length)>=0.5;}
+function mxWeekText(w){return mxShort(w.start)+" – "+mxShort(w.end);}
+function mxPickPhoto(btn,st,done){
+  var inp=document.createElement("input");inp.type="file";inp.accept="image/*";
+  inp.onchange=function(){
+    var f=inp.files&&inp.files[0];if(!f)return;
+    if(f.size>25*1024*1024){toast("This file is too large (over 25 MB). Please take a normal photo.");return;}
+    var idle=function(){btn.disabled=false;btn.textContent="📷 Read from notebook photo";};
+    btn.disabled=true;btn.textContent="Reading the photo… this can take up to a minute";
+    shrinkImage(f,function(out,newName){
+      if(!out||out.size>4*1024*1024){idle();toast("This photo is too large and could not be reduced. Please take a normal photo.");return;}
+      try{if(mxPhotoUrl)URL.revokeObjectURL(mxPhotoUrl);mxPhotoUrl=URL.createObjectURL(out);}catch(e){mxPhotoUrl="";}
+      var rdr=new FileReader();
+      rdr.onload=function(){
+        var b64=String(rdr.result).split(",")[1];
+        srvRun("readExpensePhoto",[{dataBase64:b64,mimeType:out.type||"image/jpeg",weekStart:st.week},AUTH],function(res){
+          idle();
+          if(!res||!res.ok){toast((res&&res.error)||"Could not read the photo.");return;}
+          mxFillFromPhoto(st,res);toast(st.review.nothingNew?"Everything on this page is already saved or on the form.":"Read "+res.days.length+" day"+(res.days.length===1?"":"s")+" — please check the lines");done();
+        },function(m){idle();toast(m);},100000);
+      };
+      rdr.readAsDataURL(out);
+    });
+  };
+  inp.click();
+}
+// puts the photo's lines into the draft: blank rows are replaced, typed rows are kept; days that do not match their notebook total are flagged.
+// Lines already saved (server check) or already on the form are left out and listed; same day + amount with other words is added with a "possible duplicate" tag.
+function mxFillFromPhoto(st,res){
+  var kept=st.rows.filter(function(r){return String(r.t||"").trim()!==""||String(r.a||"").trim()!=="";}),room=MX_MAX-kept.length,add=[],cut=0;
+  var pool=kept.filter(function(r){return (+r.a||0)>0;}).map(function(r){return {d:r.d,a:+r.a,t:r.t,used:false};});
+  function take(d,l,sim){for(var i=0;i<pool.length;i++){var q=pool[i];if(q.used||q.d!==d.date||Math.abs(q.a-l.a)>0.005)continue;if(sim&&!mxSim(q.t,l.t))continue;q.used=true;return true;}return false;}
+  var items=[];
+  res.days.forEach(function(d){d.lines.forEach(function(l){items.push({d:d,l:l,st:l.dup==="saved"?"saved":""});});});
+  items.forEach(function(it){if(!it.st&&it.l.a>0&&take(it.d,it.l,true))it.st="form";});
+  items.forEach(function(it){if(!it.st&&it.l.a>0&&take(it.d,it.l,false))it.st="maybe";if(!it.st&&it.l.dup==="maybe")it.st="maybe";});
+  var lSaved=[],lForm=[],lMaybe=[];
+  function brief(it){return {date:it.d.date,t:it.l.t,a:it.l.a};}
+  var mismByDay={};res.days.forEach(function(d){mismByDay[d.date]=d.written!==null&&d.written!==undefined&&Math.abs(d.diff)>=0.005;});
+  items.forEach(function(it){
+    if(it.st==="saved"){lSaved.push(brief(it));return;}
+    if(it.st==="form"){lForm.push(brief(it));return;}
+    if(add.length>=room){cut++;return;}
+    if(it.st==="maybe")lMaybe.push(brief(it));
+    add.push({d:it.d.date,own:true,t:it.l.t+(it.l.parts?" ("+it.l.parts+")":""),a:it.l.a>0?String(it.l.a):"",flag:mismByDay[it.d.date]||it.l.bad||it.st==="maybe",dup:it.st==="maybe"});
+  });
+  st.rows=kept.concat(add);if(!st.rows.length)st.rows.push({d:st.base,own:false,t:"",a:""});
+  st.review={week:res.week,days:res.days.map(function(d){return {date:d.date,sum:d.sum,written:d.written,diff:d.diff};}),
+    skipped:res.skipped||[],saved:lSaved,onForm:lForm,maybe:lMaybe,dupChecked:res.dupChecked!==false,nothingNew:!add.length&&(lSaved.length+lForm.length)>0,
+    unclear:(res.unclear||[]).concat(cut?[cut+" more line"+(cut===1?"":"s")+" did not fit — save these first, then read the photo again"]:[])};
+}
 function openMultiForm(kind,restore){
   var G=kind==="gexp",title=G?"Add guest expenses":"Add expenses";
   var s=document.getElementById("sheet");s.innerHTML="";s.appendChild(closeX());
@@ -1294,6 +1350,51 @@ function openMultiForm(kind,restore){
   setLab();top.appendChild(lab);
   top.appendChild(dateBox(function(){return st.base;},function(v){st.base=v;st.rows.forEach(function(r){if(!r.own)r.d=v;});setLab();paint();},"border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:9px;padding:5px 11px;font-weight:600;font-size:13px",function(){return "Change";}));
   s.appendChild(top);
+  var rv=el("div");s.appendChild(rv); // photo review: one line per day, with the notebook's own total
+  if(G&&(ROLE==="office"||(ROLE==="full"&&canEdit()))){
+    var curMon=mxMon(today);if(!st.week)st.week=mxAdd(curMon,-7);
+    var wkr=el("div");wkr.style.cssText="display:flex;align-items:center;gap:10px;margin:0 0 8px";
+    var wkl=el("label","muted","Notebook week");wkl.style.cssText="font-size:13px;white-space:nowrap";wkl.htmlFor="mxWeek";
+    var wks=el("select");wks.id="mxWeek";wks.style.cssText="flex:1;min-width:0;box-sizing:border-box;height:40px;padding:6px 8px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px";
+    for(var wi=0;wi<52;wi++){var wm=mxAdd(curMon,-7*wi),wo=el("option","",mxShort(wm)+" – "+mxShort(mxAdd(wm,6))+(wm.slice(0,4)!==today.slice(0,4)?", "+wm.slice(0,4):"")+(wi===0?" (this week)":""));wo.value=wm;if(wm===st.week)wo.selected=true;wks.appendChild(wo);}
+    wks.onchange=function(){st.week=wks.value;};
+    wkr.appendChild(wkl);wkr.appendChild(wks);s.insertBefore(wkr,top);
+    var pb=el("button","btn");pb.type="button";pb.style.cssText="width:100%;margin:0 0 10px;min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px";pb.textContent="📷 Read from notebook photo";
+    pb.onclick=function(){mxPickPhoto(pb,st,function(){paint();paintReview();});};
+    s.insertBefore(pb,top);
+  }
+  function paintReview(){
+    rv.innerHTML="";var rvw=st.review;if(!rvw||!rvw.days||!rvw.days.length)return;
+    var box=el("div");box.style.cssText="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px;background:var(--surface);font-size:13px;line-height:1.45";
+    var h=el("div");h.style.cssText="font-weight:600;margin-bottom:4px";h.textContent="Read from the photo — check every line against the notebook before saving";box.appendChild(h);
+    rvw.days.forEach(function(d){
+      var ln=el("div");ln.style.cssText="display:flex;justify-content:space-between;gap:8px;padding:2px 0";
+      var l=el("span","",mxShort(d.date)+" · lines "+INR(d.sum));
+      var r=el("span");
+      if(d.written===null||d.written===undefined){r.textContent="no total in the notebook";r.style.color="var(--faint)";}
+      else if(Math.abs(d.diff)<0.005){r.textContent="notebook "+INR(d.written)+" ✓";r.style.color="var(--s-available)";r.style.fontWeight="600";}
+      else{r.textContent="notebook "+INR(d.written)+" — lines are "+INR(Math.abs(d.diff))+(d.diff<0?" short":" over");r.style.color="var(--s-booked)";r.style.fontWeight="700";}
+      ln.appendChild(l);ln.appendChild(r);box.appendChild(ln);
+    });
+    if(rvw.week){var wl=el("div");wl.style.cssText="color:var(--muted);margin-bottom:4px";wl.textContent="Week "+mxWeekText(rvw.week);box.insertBefore(wl,box.children[1]||null);}
+    function lst(title,arr,color){
+      if(!arr||!arr.length)return;var w=el("div");w.style.cssText="margin-top:6px";
+      var t=el("div");t.style.cssText="font-weight:600;color:"+color;t.textContent=title;w.appendChild(t);
+      arr.slice(0,6).forEach(function(x){var q=el("div","muted");q.style.cssText="font-size:12.5px";q.textContent=mxShort(x.date)+" · "+(x.t||"(no details)")+" · "+INR(x.a);w.appendChild(q);});
+      if(arr.length>6){var m=el("div","muted");m.style.cssText="font-size:12.5px";m.textContent="and "+(arr.length-6)+" more";w.appendChild(m);}
+      box.appendChild(w);}
+    lst("Skipped "+(rvw.skipped||[]).length+" line"+((rvw.skipped||[]).length===1?"":"s")+" dated outside "+(rvw.week?mxWeekText(rvw.week):"the week")+" (check the dates on the page)",rvw.skipped,"var(--s-booked)");
+    lst((rvw.saved||[]).length+" line"+((rvw.saved||[]).length===1?"":"s")+" already saved — left out",rvw.saved,"var(--muted)");
+    lst((rvw.onForm||[]).length+" line"+((rvw.onForm||[]).length===1?"":"s")+" already on this form — left out",rvw.onForm,"var(--muted)");
+    lst("Possible duplicate"+((rvw.maybe||[]).length===1?"":"s")+" — same day and amount as an entry already saved or on the form, so it was added; remove it if it is the same",rvw.maybe,"var(--s-discount)");
+    if(rvw.dupChecked===false){var dn=el("div");dn.style.cssText="margin-top:6px;color:var(--s-discount);font-weight:600";dn.textContent="Could not compare with the saved entries — check for repeats yourself.";box.appendChild(dn);}
+    if((rvw.unclear||[]).length){var u=el("div");u.style.cssText="margin-top:6px;color:var(--s-discount);font-weight:600";u.textContent="Not sure about: "+rvw.unclear.join("; ");box.appendChild(u);}
+    var nt=el("div","faint");nt.style.cssText="font-size:12px;margin-top:6px";nt.textContent="Amber amounts belong to a day that does not match. Nothing is saved until you tap Save all.";box.appendChild(nt);
+    var row=el("div");row.style.cssText="display:flex;gap:8px;margin-top:8px";
+    if(mxPhotoUrl){var vb=el("button","btn","View photo");vb.type="button";vb.style.cssText="flex:1;min-height:40px";vb.onclick=function(){openIdViewer(mxPhotoUrl);};row.appendChild(vb);}
+    var cb=el("button","btn","Hide this note");cb.type="button";cb.style.cssText="flex:1;min-height:40px";cb.onclick=function(){st.review=null;paintReview();};row.appendChild(cb);
+    box.appendChild(row);rv.appendChild(box);
+  }
   var GRID="display:grid;grid-template-columns:58px 1fr 76px 22px;gap:6px;align-items:center;";
   var hd=el("div");hd.style.cssText=GRID+"font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);padding:0 0 4px";
   ["Date",G?"Details":"What for","₹",""].forEach(function(t,i){var c=el("span","tc",t);if(i===2)c.style.textAlign="right";hd.appendChild(c);});s.appendChild(hd);
@@ -1319,16 +1420,20 @@ function openMultiForm(kind,restore){
       var diff=r.d!==st.base;
       c.appendChild(dateBox(function(){return r.d;},function(v){r.d=v;r.own=true;paint();},"height:38px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700;border-radius:8px;border:1px solid "+(diff?"#e0b000":"var(--line)")+";background:"+(diff?"#fcf3d4":"var(--bg)")+";color:"+(diff?"#7a5d00":"var(--muted)"),mxShort));
       var a=el("input");a.type="text";a.placeholder=G?"What was used":"What for";a.value=r.t;a.maxLength=300;a.style.cssText=CS;a.setAttribute("aria-label",(G?"Details":"What for")+", row "+(i+1));
-      a.oninput=function(){r.t=a.value;a.style.borderColor="";summary();};
+      var tg=null;
+      function clearDup(){r.dup=false;if(tg){tg.style.display="none";}}
+      a.oninput=function(){r.t=a.value;a.style.borderColor="";clearDup();summary();};
       var m=el("input");m.type="number";m.placeholder="₹";m.min="0";m.inputMode="numeric";m.value=r.a;m.style.cssText=CS+";text-align:right;padding-right:6px";m.setAttribute("aria-label","Amount, row "+(i+1));
-      m.oninput=function(){r.a=m.value;m.style.borderColor="";summary();};
+      if(r.flag)m.style.borderColor="#e0b000";
+      m.oninput=function(){r.a=m.value;r.flag=false;m.style.borderColor="";clearDup();summary();};
       var x=el("button","","×");x.type="button";x.setAttribute("aria-label","Remove row "+(i+1));x.style.cssText="border:0;background:none;color:var(--muted);font-size:21px;line-height:1;padding:0;cursor:pointer;visibility:"+(st.rows.length>1?"visible":"hidden");
       x.onclick=function(){st.rows.splice(i,1);if(!st.rows.length)st.rows.push({d:st.base,own:false,t:"",a:""});paint();};
       c.appendChild(a);c.appendChild(m);c.appendChild(x);list.appendChild(c);
+      if(r.dup){tg=el("div","","Possible duplicate — already saved?");tg.className="dupTag";tg.style.cssText="margin:-3px 0 7px 64px;font-size:12px;font-weight:700;color:#7a5d00";list.appendChild(tg);}
     });
     summary();
   }
-  paint();
+  paint();paintReview();
   save.onclick=function(){
     var u=[],bad=null;
     st.rows.forEach(function(r,i){if(!used(r))return;
