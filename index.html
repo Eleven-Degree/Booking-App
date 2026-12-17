@@ -24,7 +24,7 @@
   function call(fn,args,ok,fail){
     var url=window.ED_API;
     var done=false;
-    function bad(m){if(done)return;done=true;try{fail(new Error(m));}catch(e){}}
+    function bad(m){if(done)return;done=true;window.__errFn=fn;setTimeout(function(){window.__errFn="";},0);try{fail(new Error(m));}catch(e){}}
     var ac=window.AbortController?new AbortController():null,tmo=setTimeout(function(){if(ac)ac.abort();bad("This is taking too long. Check the connection and try again.");},({readExpensePhoto:115000})[fn]||60000);
     fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({api:"rpc",fn:fn,args:args}),redirect:"follow",credentials:"omit",cache:"no-store",signal:ac?ac.signal:undefined})
       .then(function(r){return r.text();})
@@ -32,7 +32,7 @@
         clearTimeout(tmo);
         var j=null;try{j=JSON.parse(t);}catch(e){}
         if(!j)return bad("The server did not answer properly.");
-        if(j.ok){if(done)return;done=true;try{ok(j.r);}catch(e){setTimeout(function(){throw e;},0);}return;}
+        window.__errFn=fn;setTimeout(function(){window.__errFn="";},0);if(j.ok){if(done)return;done=true;try{ok(j.r);}catch(e){setTimeout(function(){throw e;},0);}return;}
         bad(j.error||"The server refused the call.");
       })
       .catch(function(){clearTimeout(tmo);bad("Could not reach the server.");});
@@ -539,7 +539,7 @@ function restoreDraft(r){
     document.getElementById("scrim").hidden=false;
     if(curForm)curForm.dirty=true; // stays saved until the form is saved or closed on purpose
     toast(r.t==="book"&&r.data.key?"Restored. If someone else changed this booking meanwhile, check before saving.":"Restored.");
-  }catch(e){toast("Couldn't restore that draft.");dropDraft(r.t);}
+  }catch(e){errBox("Couldn't restore that draft.");dropDraft(r.t);}
 }
 ["input","change","click"].forEach(function(ev){document.addEventListener(ev,function(e){
   if(!curForm||!e.target||!e.target.closest||!e.target.closest("#sheet"))return;
@@ -585,7 +585,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-17-c"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-17-d"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -875,6 +875,50 @@ function renderAll0(){if(!ready)return;if(view==="dash")renderDash();else if(vie
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
 function chip(status){var c=el("span","chip st-"+(statusClass[status]||"Booked"));c.appendChild(el("span","dot"));c.appendChild(document.createTextNode(status));return c;}
 function toast(msg,ms){var t=document.getElementById("toast");t.textContent=msg;t.hidden=false;clearTimeout(t._tm);t._tm=setTimeout(function(){t.hidden=true;},ms||1800);}
+/* ---------- error window: a failure or refusal stays on screen until it is dismissed; routine confirmations stay as the small toast ---------- */
+var errQ=[],errPrev=null;
+function errTitleBody(m){var x=/^(Couldn't|Could not|Unable to)\s+([^—:.]{2,40}?)\s*[—:]\s*(.+)$/.exec(m);if(x){var b=x[3].trim();return {t:"Couldn't "+x[2].trim(),b:b.charAt(0).toUpperCase()+b.slice(1)};}return {t:"That didn't work",b:m};}
+function errLight(msg){errBox(msg,{light:true});}
+function errBox(msg,o){
+  o=(o&&typeof o==="object")?o:{};msg=String(msg==null?"":msg).trim();if(!msg)return;
+  if(errQ.some(function(q){return q.m===msg;}))return;
+  var light=!!o.light||/^View only\b/.test(msg),tb=light?{t:"",b:msg}:errTitleBody(msg);
+  errQ.unshift({m:msg,light:light,title:o.title||tb.t,body:tb.b,fn:window.__errFn||"",at:new Date()});
+  if(errQ.length>5)errQ.length=5;
+  errPaint();
+}
+function errClose(){errQ=[];var o=document.getElementById("errWin");if(o)o.remove();if(errPrev){try{errPrev.focus();}catch(e){}errPrev=null;}}
+function errStamp(q){var d=q.at,h=d.getHours(),m=d.getMinutes();return (q.fn?q.fn+" · ":"")+d.getDate()+" "+MONTHS[d.getMonth()].slice(0,3)+", "+(h%12||12)+":"+(m<10?"0":"")+m+" "+(h<12?"am":"pm")+" · app "+CLIENT_VER;}
+function errPaint(){
+  var ov=document.getElementById("errWin");
+  if(!ov){ov=el("div");ov.id="errWin";ov.style.cssText="position:fixed;inset:0;z-index:10001;background:rgba(20,26,20,.5);display:grid;place-items:center;padding:18px";errPrev=document.activeElement;document.body.appendChild(ov);}
+  ov.innerHTML="";
+  var allLight=errQ.every(function(q){return q.light;}),multi=errQ.length>1;
+  var card=el("div");card.setAttribute("role","alertdialog");card.setAttribute("aria-modal","true");card.setAttribute("aria-labelledby","errT");card.setAttribute("aria-describedby","errB");
+  card.style.cssText="background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px;width:100%;max-width:340px;max-height:80vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.35)";
+  var head=el("div");head.style.cssText="display:flex;align-items:flex-start;gap:10px;margin-bottom:8px";
+  var ic=el("div","",allLight?"i":"!");ic.setAttribute("aria-hidden","true");ic.style.cssText="flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;color:#fff;background:"+(allLight?"var(--muted)":"var(--s-booked)");
+  head.appendChild(ic);
+  var ti=el("div","",allLight&&!multi?"":(multi?errQ.length+" problems":errQ[0].title));ti.id="errT";ti.style.cssText="flex:1;font-weight:700;font-size:16px;line-height:1.3;"+(allLight&&!multi?"display:none":"");
+  head.appendChild(ti);
+  var x=el("button","","×");x.type="button";x.setAttribute("aria-label","Dismiss");x.style.cssText="flex:none;border:0;background:none;color:var(--muted);font-size:24px;line-height:1;padding:0 2px;cursor:pointer;margin-left:auto";x.onclick=errClose;head.appendChild(x);
+  card.appendChild(head);
+  var bd=el("div");bd.id="errB";
+  errQ.forEach(function(q,i){
+    var it=el("div");it.style.cssText=multi?"padding:8px 0;"+(i?"border-top:1px solid var(--line)":""):"";
+    if(multi&&!q.light){var t2=el("div","",q.title);t2.style.cssText="font-weight:600;font-size:13px;margin-bottom:2px";it.appendChild(t2);}
+    var m=el("div","",q.body);m.style.cssText="font-size:14.5px;line-height:1.5;word-break:break-word";it.appendChild(m);
+    if(!q.light){var d=el("div","",errStamp(q));d.style.cssText="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.4;word-break:break-word";it.appendChild(d);}
+    bd.appendChild(it);
+  });
+  card.appendChild(bd);
+  var row=el("div");row.style.cssText="display:flex;margin-top:14px";
+  var ok=el("button","btn primary",allLight?"OK":"Dismiss");ok.type="button";ok.style.cssText="min-height:44px";ok.onclick=errClose;row.appendChild(ok);
+  card.appendChild(row);ov.appendChild(card);
+  try{ok.focus();}catch(e){}
+}
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&document.getElementById("errWin")){errClose();}});
+
 
 /* changeover policy: a guest holds the villa from their check-in day 2 PM until their check-out day 11 AM */
 function istNowMin(){var d=new Date(Date.now()+330*60000);return d.getUTCHours()*60+d.getUTCMinutes();} // IST wall-clock minutes, independent of the device's timezone
@@ -1036,13 +1080,13 @@ function settlementCard(gross,exp,agency){
     if(old>0)sub("Entered earlier (no date)",old,canCancel()?function(){
       confirmDialog("Remove the earlier figure of "+INR(old)+"?\nYou can add it again as a dated payment.",function(){
         var fn=dir==="paid"?"setMiddlemanAdvance":"setMiddlemanPaidBack";
-        google.script.run.withSuccessHandler(function(res){if(res&&res.ok){toast("Removed");load();}else toast((res&&res.error)||"Couldn't remove.");}).withFailureHandler(function(){toast("Couldn't remove — check your connection and try again.");})[fn](ym,0,AUTH);
+        google.script.run.withSuccessHandler(function(res){if(res&&res.ok){toast("Removed");load();}else errBox((res&&res.error)||"Couldn't remove.");}).withFailureHandler(function(){errBox("Couldn't remove — check your connection and try again.");})[fn](ym,0,AUTH);
       });}:null);
     mine.forEach(function(p){
       var dd=parseYMD(p.date);
       sub(dd.getUTCDate()+" "+MONTHS[dd.getUTCMonth()].slice(0,3)+(p.note?" · "+p.note:""),p.amount,canCancel()?function(){
         confirmDialog("Delete this payment?\n"+longDate(p.date)+" — "+INR(p.amount)+(p.note?"\n"+p.note:""),function(){
-          google.script.run.withSuccessHandler(function(res){if(res&&res.ok){toast("Deleted");load();}else toast((res&&res.error)||"Couldn't delete.");}).withFailureHandler(function(){toast("Couldn't delete — check your connection and try again.");}).deleteShabeerPayment(p.row,AUTH,{date:p.date,dir:p.dir,amount:p.amount,note:p.note});
+          google.script.run.withSuccessHandler(function(res){if(res&&res.ok){toast("Deleted");load();}else errBox((res&&res.error)||"Couldn't delete.");}).withFailureHandler(function(){errBox("Couldn't delete — check your connection and try again.");}).deleteShabeerPayment(p.row,AUTH,{date:p.date,dir:p.dir,amount:p.amount,note:p.note});
         });}:null);
     });
     if(canCancel()){var ab=el("button","btn","+ Add payment");ab.type="button";ab.style.cssText="margin:6px 0 4px 12px;padding:6px 12px;font-size:13px";ab.onclick=function(){openShabPayForm(dir,label);};c.appendChild(ab);}
@@ -1057,7 +1101,7 @@ function settlementCard(gross,exp,agency){
     payBlock("received","Shabeer Ali paid Eleven Degree (−)",paidBack);
   }else{
     editRow("Shabeer Ali's due from last month (+)",prevDue,function(v,sv){
-    google.script.run.withSuccessHandler(function(res){if(res&&res.ok){ensure().prevDue=v;toast("Saved");renderAcct();}else{sv.disabled=false;sv.textContent="Save";toast((res&&res.error)||"Couldn't save.");}}).withFailureHandler(function(e){sv.disabled=false;sv.textContent="Save";toast("Couldn't save — check your connection and try again.");}).setMiddlemanPrevDue(acctYM,v,AUTH);});
+    google.script.run.withSuccessHandler(function(res){if(res&&res.ok){ensure().prevDue=v;toast("Saved");renderAcct();}else{sv.disabled=false;sv.textContent="Save";errBox((res&&res.error)||"Couldn't save.");}}).withFailureHandler(function(e){sv.disabled=false;sv.textContent="Save";errBox("Couldn't save — check your connection and try again.");}).setMiddlemanPrevDue(acctYM,v,AUTH);});
     payBlock("paid","Advance Eleven Degree paid Shabeer Ali (+)",adv);
   }
   var co=el("div");co.style.cssText="display:flex;justify-content:space-between;gap:12px;font-weight:700;border-top:1px solid var(--line);margin-top:4px;padding-top:9px";
@@ -1148,7 +1192,7 @@ function openExpenseEdit(guest,e){
 function openExpenseForm(restore){openMultiForm("exp",restore);}
 function onDeleteExpense(e){
   confirmDialog("Delete this expense?\n"+(e.note||"")+" — "+INR(e.amount),function(){
-    google.script.run.withSuccessHandler(function(res){if(res&&res.ok){closeSheet();toast("Deleted");load();}else{toast((res&&res.error)||"Couldn't delete.");}}).withFailureHandler(function(ev){toast("Couldn't delete: "+(ev&&ev.message||ev));}).deleteExpense(e.row,AUTH,{date:e.date,amount:e.amount,note:e.note});
+    google.script.run.withSuccessHandler(function(res){if(res&&res.ok){closeSheet();toast("Deleted");load();}else{errBox((res&&res.error)||"Couldn't delete.");}}).withFailureHandler(function(ev){errBox("Couldn't delete: "+(ev&&ev.message||ev));}).deleteExpense(e.row,AUTH,{date:e.date,amount:e.amount,note:e.note});
   });
 }
 /* GUEST EXPENSES — a plain record of what guests used. Kept separate: never feeds Accounts, Profit,
@@ -1212,7 +1256,7 @@ function verifyCard(wk,wt){
     var v=el("button","btn primary",c.state==="changed"?"Verify again":"Mark week as verified");v.style.flex="1";
     v.onclick=function(){
       confirmDialog("Verify "+weekLabel(wk)+"?\n"+wt.count+" item"+(wt.count===1?"":"s")+" · "+INR(wt.total),function(){
-        google.script.run.withSuccessHandler(function(res){if(res&&res.ok){toast("Week verified");load();}else{toast((res&&res.error)||"Couldn't verify.");}}).withFailureHandler(function(e){toast("Couldn't verify — check your connection and try again.");}).verifyGuestExpenseWeek(wk,AUTH);
+        google.script.run.withSuccessHandler(function(res){if(res&&res.ok){toast("Week verified");load();}else{errBox((res&&res.error)||"Couldn't verify.");}}).withFailureHandler(function(e){errBox("Couldn't verify — check your connection and try again.");}).verifyGuestExpenseWeek(wk,AUTH);
       },"Verify");
     };row.appendChild(v);
   }
@@ -1220,7 +1264,7 @@ function verifyCard(wk,wt){
     var u=el("button","btn","Undo verification");u.style.flex="1";
     u.onclick=function(){
       confirmDialog("Remove the verification for "+weekLabel(wk)+"?",function(){
-        google.script.run.withSuccessHandler(function(res){if(res&&res.ok){toast("Verification removed");load();}else{toast((res&&res.error)||"Couldn't undo.");}}).withFailureHandler(function(e){toast("Couldn't undo — check your connection and try again.");}).unverifyGuestExpenseWeek(wk,AUTH);
+        google.script.run.withSuccessHandler(function(res){if(res&&res.ok){toast("Verification removed");load();}else{errBox((res&&res.error)||"Couldn't undo.");}}).withFailureHandler(function(e){errBox("Couldn't undo — check your connection and try again.");}).unverifyGuestExpenseWeek(wk,AUTH);
       },"Remove");
     };row.appendChild(u);
   }
@@ -1264,8 +1308,10 @@ function ridDone(kind){delete RIDS[kind];}
 function srvRun(name,args,ok,fail,ms){
   var done=false,t=setTimeout(function(){if(!done){done=true;fail("Taking too long — check your connection, tap ⟳ and look before trying again.");}},ms||45000);
   function end(){done=true;clearTimeout(t);}
+  function tag(){window.__errFn=name;setTimeout(function(){window.__errFn="";},0);}
+  var fail0=fail;fail=function(m){tag();fail0(m);};
   try{
-    var r=google.script.run.withSuccessHandler(function(res){if(done)return;end();ok(res);}).withFailureHandler(function(e){if(done)return;end();var m=String((e&&e.message)||"").replace(/^(Error|Exception):\s*/,"").slice(0,140);fail(!m||m==="Could not reach the server."?"Could not reach the server — check your connection and try again.":m);});
+    var r=google.script.run.withSuccessHandler(function(res){if(done)return;end();tag();ok(res);}).withFailureHandler(function(e){if(done)return;end();var m=String((e&&e.message)||"").replace(/^(Error|Exception):\s*/,"").slice(0,140);fail(!m||m==="Could not reach the server."?"Could not reach the server — check your connection and try again.":m);});
     if(typeof r[name]!=="function"){end();fail("The server script is out of date. Deploy the latest Code.gs as a new version, then reload the app.");return;}
     r[name].apply(r,args);
   }catch(e){if(!done){end();fail("Could not send — "+String((e&&e.message)||e).slice(0,80));}}
@@ -1307,9 +1353,9 @@ function mxPickPhoto(btn,st,done){
   inp.onchange=function(){
     var f=inp.files&&inp.files[0];if(!f)return;
     var guard=null,dead=false;
-    function fail(m){dead=true;if(guard)clearTimeout(guard);idle();toast(m);}
+    function fail(m){dead=true;if(guard)clearTimeout(guard);idle();errBox(m,{title:"Couldn't read the photo"});}
     try{
-      if(f.size>25*1024*1024){toast("This file is too large (over 25 MB). Please take a normal photo.");return;}
+      if(f.size>25*1024*1024){errLight("This file is too large (over 25 MB). Please take a normal photo.");return;}
       btn.disabled=true;btn.textContent="Preparing the photo…";toast("Photo chosen — preparing it…");
       guard=setTimeout(function(){if(!dead)fail("The photo could not be prepared. Try another photo, or take a screenshot of it and use that.");},30000);
       mxToJpeg(f,function(out){
@@ -1325,9 +1371,9 @@ function mxPickPhoto(btn,st,done){
           var b64=String(rdr.result).split(",")[1];
           srvRun("readExpensePhoto",[{dataBase64:b64,mimeType:"image/jpeg",weekStart:st.week},AUTH],function(res){
             idle();
-            if(!res||!res.ok){toast((res&&res.error)||"Could not read the photo.");return;}
+            if(!res||!res.ok){errBox((res&&res.error)||"Could not read the photo.",{title:"Couldn't read the photo"});return;}
             mxFillFromPhoto(st,res);toast(st.review.nothingNew?"Everything on this page is already saved or on the form.":"Read "+res.days.length+" day"+(res.days.length===1?"":"s")+" — please check the lines");done();
-          },function(m){idle();toast(m);},100000);
+          },function(m){idle();errBox(m,{title:"Couldn't read the photo"});},100000);
         };
         rdr.readAsDataURL(out);
       });
@@ -1564,9 +1610,9 @@ function openStaffTally(ym){
   if(canEdit()){
     var bt=el("button","btn primary",state==="tallied"?"Remove tally":(state==="changed"?"Tally again":"Mark "+MONTHS[+ym.slice(5,7)-1]+" as tallied"));bt.type="button";bt.style.width="100%";
     if(state==="tallied"){bt.className="btn";bt.onclick=function(){confirmDialog("Remove the tally for "+MONTHS[+ym.slice(5,7)-1]+" "+ym.slice(0,4)+"?",function(){
-      srvRun("unmarkStaffTallied",[ym,AUTH],function(res){if(res&&res.ok){toast("Tally removed");reopenTally=ym;closeSheet();load();}else toast((res&&res.error)||"Couldn't remove.");},function(msg){toast(msg);});},"Remove");};}
+      srvRun("unmarkStaffTallied",[ym,AUTH],function(res){if(res&&res.ok){toast("Tally removed");reopenTally=ym;closeSheet();load();}else errBox((res&&res.error)||"Couldn't remove.");},function(msg){errBox(msg);});},"Remove");};}
     else{bt.onclick=function(){bt.disabled=true;bt.textContent="Saving…";
-      srvRun("markStaffTallied",[ym,cntIn?cntIn.value:"",AUTH],function(res){if(res&&res.ok){toast("Tallied");reopenTally=ym;closeSheet();load();}else{bt.disabled=false;bt.textContent="Mark as tallied";toast((res&&res.error)||"Couldn't save.");}},function(msg){bt.disabled=false;bt.textContent="Mark as tallied";toast(msg);});};}
+      srvRun("markStaffTallied",[ym,cntIn?cntIn.value:"",AUTH],function(res){if(res&&res.ok){toast("Tallied");reopenTally=ym;closeSheet();load();}else{bt.disabled=false;bt.textContent="Mark as tallied";errBox((res&&res.error)||"Couldn't save.");}},function(msg){bt.disabled=false;bt.textContent="Mark as tallied";errBox(msg);});};}
     c4.appendChild(bt);
   }
   s.appendChild(c4);
@@ -1616,10 +1662,10 @@ function openStaffAdvanceDetail(a){
   if(a.link&&a.link.state!=="ok"){var wn=el("div","",(a.link.state==="changed"?"⚠ Expenses now shows "+INR(a.link.now.amount)+(a.link.now.note!==a.link.note?" · “"+a.link.now.note+"”":"")+(a.link.now.date!==a.link.date?" · "+fmtShort(a.link.now.date):"")+" for this entry.":"⚠ "+linkWarn(a)));wn.style.cssText="margin:0 0 10px;font-size:13px;color:#b36b00";s.appendChild(wn);}
   var act=el("div","actions");var back=el("button","btn","Back");back.type="button";back.onclick=function(){openStaffTally(a.month);};act.appendChild(back);
   if(canCancel()){
-    if(a.link&&a.link.state==="changed"){var ac=el("button","btn primary","Accept "+INR(a.link.now.amount));ac.type="button";ac.onclick=function(){ac.disabled=true;srvRun("acceptStaffAdvanceLink",[a.row,AUTH,{date:a.date,amount:a.amount,note:a.note}],function(res){if(res&&res.ok){toast("Accepted");reopenTally=(a.link.now.date||a.date).slice(0,7);closeSheet();load();}else{ac.disabled=false;toast((res&&res.error)||"Couldn't accept.");}},function(msg){ac.disabled=false;toast(msg);});};act.appendChild(ac);}
+    if(a.link&&a.link.state==="changed"){var ac=el("button","btn primary","Accept "+INR(a.link.now.amount));ac.type="button";ac.onclick=function(){ac.disabled=true;srvRun("acceptStaffAdvanceLink",[a.row,AUTH,{date:a.date,amount:a.amount,note:a.note}],function(res){if(res&&res.ok){toast("Accepted");reopenTally=(a.link.now.date||a.date).slice(0,7);closeSheet();load();}else{ac.disabled=false;errBox((res&&res.error)||"Couldn't accept.");}},function(msg){ac.disabled=false;errBox(msg);});};act.appendChild(ac);}
     if(!a.link){var ed=el("button","btn","Edit");ed.type="button";ed.onclick=function(){staffYM=a.month;openStaffAdvanceForm(a.row);};act.appendChild(ed);}
     var del=el("button","btn danger",a.link?"Unlink":"Delete");del.type="button";del.onclick=function(){confirmDialog((a.link?"Unlink this advance? It stays in Expenses.":"Delete this advance?")+"\n"+fmtShort(a.date)+" · "+INR(a.amount)+(a.note?" · "+a.note:""),function(){
-      srvRun("deleteStaffAdvance",[a.row,AUTH,{date:a.date,amount:a.amount,note:a.note}],function(res){if(res&&res.ok){toast(a.link?"Unlinked":"Deleted");reopenTally=a.month;closeSheet();load();}else toast((res&&res.error)||"Couldn't delete.");},function(msg){toast(msg);});},a.link?"Unlink":"Delete");};act.appendChild(del);
+      srvRun("deleteStaffAdvance",[a.row,AUTH,{date:a.date,amount:a.amount,note:a.note}],function(res){if(res&&res.ok){toast(a.link?"Unlinked":"Deleted");reopenTally=a.month;closeSheet();load();}else errBox((res&&res.error)||"Couldn't delete.");},function(msg){errBox(msg);});},a.link?"Unlink":"Delete");};act.appendChild(del);
   }
   s.appendChild(act);
   if(!canCancel()){var n=el("div","faint");n.style.cssText="font-size:12px;margin-top:10px";n.textContent="Only a managing partner can edit, delete, unlink or accept a change on an advance.";s.appendChild(n);}
@@ -1686,7 +1732,7 @@ function openWithdrawalDetail(w){
   var back=el("button","btn","Back");back.onclick=openWithdrawals;
   var del=el("button","btn danger","Delete entry");del.style.cssText="flex:1";del.onclick=function(){
     confirmDialog("Delete this withdrawal?\n"+w.partner+" — "+INR(w.amount),function(){
-      google.script.run.withSuccessHandler(function(res){if(res&&res.ok){closeSheet();toast("Deleted");load();}else{toast((res&&res.error)||"Couldn't delete.");}}).withFailureHandler(function(ev){toast("Couldn't delete — check your connection and try again.");}).deletePartnerWithdrawal(w.row,AUTH,{date:w.date,partner:w.partner,amount:w.amount,note:w.note});
+      google.script.run.withSuccessHandler(function(res){if(res&&res.ok){closeSheet();toast("Deleted");load();}else{errBox((res&&res.error)||"Couldn't delete.");}}).withFailureHandler(function(ev){errBox("Couldn't delete — check your connection and try again.");}).deletePartnerWithdrawal(w.row,AUTH,{date:w.date,partner:w.partner,amount:w.amount,note:w.note});
     });};
   act.appendChild(back);if(canCancel())act.appendChild(del);s.appendChild(act);
   document.getElementById("scrim").hidden=false;
@@ -1738,7 +1784,7 @@ function openWithdrawalForm(){
 }
 function onDeleteGuestExpense(e){
   confirmDialog("Delete this guest expense?\n"+(e.note||e.guest||"Entry")+" — "+INR(e.amount),function(){
-    google.script.run.withSuccessHandler(function(res){if(res&&res.ok){closeSheet();toast("Deleted");load();}else{toast((res&&res.error)||"Couldn't delete.");}}).withFailureHandler(function(ev){toast("Couldn't delete: "+(ev&&ev.message||ev));}).deleteGuestExpense(e.row,AUTH,{date:e.date,amount:e.amount,note:e.note});
+    google.script.run.withSuccessHandler(function(res){if(res&&res.ok){closeSheet();toast("Deleted");load();}else{errBox((res&&res.error)||"Couldn't delete.");}}).withFailureHandler(function(ev){errBox("Couldn't delete: "+(ev&&ev.message||ev));}).deleteGuestExpense(e.row,AUTH,{date:e.date,amount:e.amount,note:e.note});
   });
 }
 function openShareGexp(wk){openShareImage(gexpShareBody(wk),".gx-wrap","#faf9f4","Eleven Degree Guest Expenses - week of "+wk);}
@@ -1797,11 +1843,11 @@ function dashList(title,arr,opts){opts=Object.assign({guests:true},opts||{});var
 function donePill(t){return el("span","cidone","✓ "+t);}
 function quickCheckIn(b,elm){
   elm.textContent="…";
-  google.script.run.withSuccessHandler(function(res){if(res&&res.ok){elm.replaceWith(donePill("Checked in"));toast("Checked in");load();}else{elm.textContent="Check in";toast((res&&res.error)||"Couldn't update.");}}).withFailureHandler(function(e){elm.textContent="Check in";toast("Couldn't update — check your connection and try again.");}).setCheckedIn({checkIn:b.checkIn,checkOut:b.checkOut,clear:false},AUTH);
+  google.script.run.withSuccessHandler(function(res){if(res&&res.ok){elm.replaceWith(donePill("Checked in"));toast("Checked in");load();}else{elm.textContent="Check in";errBox((res&&res.error)||"Couldn't update.");}}).withFailureHandler(function(e){elm.textContent="Check in";errBox("Couldn't update — check your connection and try again.");}).setCheckedIn({checkIn:b.checkIn,checkOut:b.checkOut,clear:false},AUTH);
 }
 function quickCheckOut(b,elm){
   elm.textContent="…";
-  google.script.run.withSuccessHandler(function(res){if(res&&res.ok){elm.replaceWith(donePill("Checked out"));toast("Checked out");load();}else{elm.textContent="Check out";toast((res&&res.error)||"Couldn't update.");}}).withFailureHandler(function(e){elm.textContent="Check out";toast("Couldn't update — check your connection and try again.");}).setCheckedOut({checkIn:b.checkIn,checkOut:b.checkOut},AUTH);
+  google.script.run.withSuccessHandler(function(res){if(res&&res.ok){elm.replaceWith(donePill("Checked out"));toast("Checked out");load();}else{elm.textContent="Check out";errBox((res&&res.error)||"Couldn't update.");}}).withFailureHandler(function(e){elm.textContent="Check out";errBox("Couldn't update — check your connection and try again.");}).setCheckedOut({checkIn:b.checkIn,checkOut:b.checkOut},AUTH);
 }
 /* "Arriving tomorrow" WhatsApp: opens WhatsApp (from the phone's own account) with the stay details; the app only remembers that it was opened */
 function waSentOf(b){ // the saved "opened" mark for this booking, if it is the same guest (one booking per check-in date; a renamed or retyped name still counts when the first word matches)
@@ -1822,7 +1868,7 @@ function waControl(b){
     if(!num){var no=el("span","",String(b.contact||"").trim()?"Phone number not valid — fix it to send":"No phone number — add one to send");no.style.cssText="font-size:12px;color:var(--s-booked);font-weight:600";box.appendChild(no);return;}
     function go(e){e.stopPropagation();
       window.open("https://wa.me/"+num+"?text="+encodeURIComponent(waMsg(b)),"_blank");
-      google.script.run.withSuccessHandler(function(r){if(r&&r.ok){waSent[b.checkIn]={ts:r.ts,g:b.guestName||""};draw();}else toast((r&&r.error)||"Couldn't save the Sent mark.");}).withFailureHandler(function(){toast("Couldn't save the Sent mark — check your connection.");}).markWaSent({checkIn:b.checkIn,guest:b.guestName||""},AUTH);}
+      google.script.run.withSuccessHandler(function(r){if(r&&r.ok){waSent[b.checkIn]={ts:r.ts,g:b.guestName||""};draw();}else errBox((r&&r.error)||"Couldn't save the Sent mark.");}).withFailureHandler(function(){errBox("Couldn't save the Sent mark — check your connection.");}).markWaSent({checkIn:b.checkIn,guest:b.guestName||""},AUTH);}
     if(sent){var ok=el("span","","✓ Sent "+waSentLabel(sent));ok.style.cssText="font-size:12.5px;font-weight:700;color:var(--s-available);margin-right:8px";box.appendChild(ok);var again=el("span","cibtn","Send again");again.style.marginTop="0";again.onclick=go;box.appendChild(again);}
     else{var wb=el("span","cibtn","▶ Send on WhatsApp");wb.style.cssText="margin-top:0;background:#25d366;border-color:#25d366;color:#fff;font-weight:700";wb.onclick=go;box.appendChild(wb);}
   }
@@ -2055,7 +2101,7 @@ function shareFileOrSave(file,fallback){
   fallback();
 }
 function openShareImage(bodyHtml,wrapSel,bg,fileBase){
-  if(viewOnly()){toast(VIEW_ONLY_MSG);return;}
+  if(viewOnly()){errBox(VIEW_ONLY_MSG);return;}
   var ov=el("div");ov.id="shareOverlay";ov.style.cssText="position:fixed;inset:0;background:rgba(20,26,20,.55);z-index:90;overflow:auto;padding:16px";
   ov.onclick=function(e){if(e.target===ov)ov.remove();};
   var box=el("div");box.style.cssText="width:fit-content;max-width:100%;margin:0 auto 96px;background:#fff;border-radius:12px;overflow:auto";
@@ -2082,11 +2128,11 @@ function openShareImage(bodyHtml,wrapSel,bg,fileBase){
       };
       if(shot){go(shot);return;}
       sh.disabled=true;sh.textContent="Preparing…";
-      getShot().then(function(bl){sh.disabled=false;sh.textContent="Share";go(bl);},function(){sh.disabled=false;sh.textContent="Share";toast("Couldn't prepare the image — use Download instead.");});
+      getShot().then(function(bl){sh.disabled=false;sh.textContent="Share";go(bl);},function(){sh.disabled=false;sh.textContent="Share";errBox("Couldn't prepare the image — use Download instead.");});
     };
     bar.appendChild(sh);
     var dlLabel="Download";
-    var dl=el("button",null,dlLabel);dl.style.cssText=PILL_SOFT;dl.onclick=function(){if(typeof html2canvas==="undefined"){toast("Still loading, try again in a moment.");return;}dl.disabled=true;dl.textContent="Preparing…";renderCanvas().then(function(canvas){dl.disabled=false;dl.textContent=dlLabel;var a=document.createElement("a");a.href=canvas.toDataURL("image/jpeg",0.95);a.download=fileBase+".jpg";document.body.appendChild(a);a.click();setTimeout(function(){a.remove();},1000);toast(dlNote||"Downloaded",dlNote?5000:undefined);dlNote="";}).catch(function(e){dl.disabled=false;dl.textContent=dlLabel;toast("Couldn't make the image — check your connection and try again.");});};
+    var dl=el("button",null,dlLabel);dl.style.cssText=PILL_SOFT;dl.onclick=function(){if(typeof html2canvas==="undefined"){toast("Still loading, try again in a moment.");return;}dl.disabled=true;dl.textContent="Preparing…";renderCanvas().then(function(canvas){dl.disabled=false;dl.textContent=dlLabel;var a=document.createElement("a");a.href=canvas.toDataURL("image/jpeg",0.95);a.download=fileBase+".jpg";document.body.appendChild(a);a.click();setTimeout(function(){a.remove();},1000);toast(dlNote||"Downloaded",dlNote?5000:undefined);dlNote="";}).catch(function(e){dl.disabled=false;dl.textContent=dlLabel;errBox("Couldn't make the image — check your connection and try again.");});};
     bar.appendChild(dl);
   }else{
     var hint=el("div","muted");hint.style.cssText="font-size:12.5px;color:#fff;padding:6px 10px;white-space:normal;max-width:230px";hint.textContent="Screenshot this to share. (One-tap download is in the Google Sheet version.)";bar.appendChild(hint);
@@ -2158,7 +2204,7 @@ function sheetViewBody(ym){
     '<div class="ss-ft"><span>Eleven Degree · Pool Villa · Wayanad</span><span>Generated '+gen+'</span></div></div>';
 }
 function openShareSheet(ym){if(ROLE==="staff")return;openShareImage(sheetViewBody(ym),".ss-wrap","#ffffff","Eleven Degree Sheet - "+ym);}
-function openShareAgentCal(ym){if(!canManage()||viewOnly()){toast(VIEW_ONLY_MSG);return;}openShareImage(monthCalBody(ym,true),".mc-wrap","#ffffff","Eleven Degree availability - "+ym);}
+function openShareAgentCal(ym){if(!canManage()||viewOnly()){errBox(VIEW_ONLY_MSG);return;}openShareImage(monthCalBody(ym,true),".mc-wrap","#ffffff","Eleven Degree availability - "+ym);}
 function openShareCal(ym){openShareImage(monthCalBody(ym),".mc-wrap","#ffffff","Eleven Degree - "+ym);}
 function openShareAcct(ym){if(ROLE==="office"||ROLE==="staff")return;openShareImage(acctShareBody(ym),".ac-wrap","#faf9f4","Eleven Degree Accounts - "+ym);}
 function openShareExp(ym){openShareImage(expShareBody(ym),".ex-wrap","#faf9f4","Eleven Degree Expenses - "+ym);}
@@ -2456,7 +2502,7 @@ function altStays(r,taken){
 function phoneDigits(p){var d=String(p||"").replace(/\D/g,"");return d.length===10?"91"+d:d;}
 function setReqStatus(r,st,quiet){
   var prev=r.status;if(prev===st)return;r.status=st;updateReqBadges();
-  google.script.run.withSuccessHandler(function(res){if(!(res&&res.ok)){r.status=prev;updateReqBadges();toast((res&&res.error)||"Couldn't save.");}renderAll();}).withFailureHandler(function(){r.status=prev;updateReqBadges();toast("Couldn't save — check the connection.");renderAll();}).setRequestStatus(r.id,st,AUTH);
+  google.script.run.withSuccessHandler(function(res){if(!(res&&res.ok)){r.status=prev;updateReqBadges();errBox((res&&res.error)||"Couldn't save.");}renderAll();}).withFailureHandler(function(){r.status=prev;updateReqBadges();errBox("Couldn't save — check the connection.");renderAll();}).setRequestStatus(r.id,st,AUTH);
   if(!quiet)renderAll();
 }
 function reqTouched(r){if(r.status==="New"&&canEdit())setReqStatus(r,"Contacted",true);}
@@ -2467,7 +2513,7 @@ function reqAgo(iso){
 }
 function confirmFromReq(r){
   var clash=reqClash(r,takenNights());
-  if(clash){toast("Night of "+fmtShort(clash)+" is taken by a confirmed booking. Suggest other dates first.",3800);return;}
+  if(clash){errLight("Night of "+fmtShort(clash)+" is taken by a confirmed booking. Suggest other dates first.");return;}
   openForm(null,r.checkIn);
   draft.guestName=nameCase(r.name);draft.contact=normContact(r.phone);draft.checkOut=r.checkOut;draft.requestId=r.id;
   if(r.guests)draft.specialRequests="Website enquiry · "+r.guests+" guest"+(r.guests===1?"":"s");
@@ -2497,7 +2543,7 @@ function unreadCard(u){
 }
 function dismissUnread(u){
   unreadEnq=unreadEnq.filter(function(x){return x.id!==u.id;});updateReqBadges();renderAll();
-  google.script.run.withSuccessHandler(function(res){if(!(res&&res.ok)){toast((res&&res.error)||"Couldn't dismiss.");loadRequests();}}).withFailureHandler(function(){toast("Couldn't dismiss — check the connection.");loadRequests();}).dismissUnread(u.id,AUTH);
+  google.script.run.withSuccessHandler(function(res){if(!(res&&res.ok)){errBox((res&&res.error)||"Couldn't dismiss.");loadRequests();}}).withFailureHandler(function(){errBox("Couldn't dismiss — check the connection.");loadRequests();}).dismissUnread(u.id,AUTH);
 }
 function reqCard(r,taken){
   var isNew=r.status==="New",clash=reqClash(r,taken),nn=nights(r.checkIn,r.checkOut);
@@ -2518,8 +2564,8 @@ function reqCard(r,taken){
   else{var fr=el("div",null,"Dates free");fr.style.cssText="font-size:12px;font-weight:600;color:var(--s-available)";tg.appendChild(fr);}
   top.appendChild(tg);c.appendChild(top);
   var st=el("div");st.style.cssText="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0";
-  REQ_STATUSES.forEach(function(s2){var on=r.status===s2,b=el("button",null,s2);b.type="button";b.style.cssText="font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid "+(on?"var(--forest)":"var(--line)")+";background:"+(on?"var(--forest)":"var(--bg)")+";color:"+(on?"#fff":"var(--muted)");b.onclick=function(){if(!canEdit()){toast("View only.");return;}setReqStatus(r,s2);};st.appendChild(b);});
-  var dc=el("button",null,"Decline");dc.type="button";dc.style.cssText="font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--s-booked)";dc.onclick=function(){if(!canEdit()){toast("View only.");return;}setReqStatus(r,"Declined");toast("Request declined");};st.appendChild(dc);
+  REQ_STATUSES.forEach(function(s2){var on=r.status===s2,b=el("button",null,s2);b.type="button";b.style.cssText="font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid "+(on?"var(--forest)":"var(--line)")+";background:"+(on?"var(--forest)":"var(--bg)")+";color:"+(on?"#fff":"var(--muted)");b.onclick=function(){if(!canEdit()){errBox("View only.");return;}setReqStatus(r,s2);};st.appendChild(b);});
+  var dc=el("button",null,"Decline");dc.type="button";dc.style.cssText="font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--s-booked)";dc.onclick=function(){if(!canEdit()){errBox("View only.");return;}setReqStatus(r,"Declined");toast("Request declined");};st.appendChild(dc);
   if(viewOnly()){var sl=el("div","muted","Status: "+r.status);sl.style.cssText="margin:8px 0;font-size:12.5px;font-weight:600";c.appendChild(sl);}else c.appendChild(st);
   var alts=clash?altStays(r,taken):[];
   if(clash){
@@ -2539,7 +2585,7 @@ function reqCard(r,taken){
     window.open("https://wa.me/"+phoneDigits(r.phone)+"?text="+encodeURIComponent(msg),"_blank");reqTouched(r);
   };
   var cf=el("button","btn","Confirm booking");cf.type="button";cf.style.cssText="min-width:0;flex:1.5;padding:10px 6px;"+(clash?"opacity:.45":"background:var(--forest);color:#fff;border-color:var(--forest)");
-  cf.onclick=function(){if(!canEdit()){toast("View only.");return;}confirmFromReq(r);};
+  cf.onclick=function(){if(!canEdit()){errBox("View only.");return;}confirmFromReq(r);};
   act.appendChild(call);act.appendChild(wa);if(!viewOnly())act.appendChild(cf);c.appendChild(act);
   return c;
 }
@@ -2745,12 +2791,12 @@ function utrExportCard(){
     function done(){b.disabled=false;b.textContent=LABEL;}
     google.script.run.withSuccessHandler(function(r){
       done();
-      if(!r||!r.ok){toast((r&&r.error)||"Couldn't build the file.");return;}
+      if(!r||!r.ok){errBox((r&&r.error)||"Couldn't build the file.");return;}
       var MIME="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",bin=atob(r.b64),u=new Uint8Array(bin.length);
       for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
       var blob=new Blob([u],{type:MIME}),file=new File([blob],r.name,{type:MIME});
       shareFileOrSave(file,function(){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=r.name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},4000);toast("Saved "+r.name);});
-    }).withFailureHandler(function(){done();toast("Couldn't build the file — check your connection.");}).exportUtrList(acctYM,AUTH);
+    }).withFailureHandler(function(){done();errBox("Couldn't build the file — check your connection.");}).exportUtrList(acctYM,AUTH);
   };
   c.appendChild(b);return c;
 }
@@ -3074,7 +3120,7 @@ function shotPick(opts){
       for(var i=0;i<items.length;i++){var ts=items[i].types||[];for(var j=0;j<ts.length;j++){if(/^image\//.test(ts[j])){
         return items[i].getType(ts[j]).then(function(blob){done();openShot(blob,opts);});}}}
       done();toast(msg,4500);
-    }).catch(function(){done();toast("Could not paste. Tap Paste when iPhone asks, or choose the picture from Photos.",4500);});
+    }).catch(function(){done();errBox("Could not paste. Tap Paste when iPhone asks, or choose the picture from Photos.",4500);});
   },"btn primary");
   big("🖼️ Choose from Photos",function(){done();shotPickFile(opts);},"btn");
   big("Cancel",done,"btn");
@@ -3201,15 +3247,15 @@ function shotFill(d,c){
 }
 function shotApply(){
   var c=shotCtx;if(!c)return;
-  if(!(+c.amount>0)){toast("Enter the amount first");return;}
-  if(c.date&&c.date>today){toast("The payment date is in the future");return;}
-  var t=shotTarget();if(!t){toast("Pick a booking first");return;}
+  if(!(+c.amount>0)){errLight("Enter the amount first");return;}
+  if(c.date&&c.date>today){errLight("The payment date is in the future");return;}
+  var t=shotTarget();if(!t){errLight("Pick a booking first");return;}
   var inForm=c.inForm,key=c.pick;
   if(c.url){try{URL.revokeObjectURL(c.url);}catch(e){}}
   var snap={amount:c.amount,date:c.date,utr:c.utr,slot:c.slot,how:c.how,acct:String(c.acct||"").trim()};shotCtx=null;
   if(inForm){curForm=shotSavedForm;shotSavedForm=null;}
   else{document.getElementById("sheet").innerHTML="";openForm(key);}
-  if(!draft){toast("Couldn't open that booking");return;}
+  if(!draft){errBox("Couldn't open that booking");return;}
   shotFill(draft,snap);
   if(curForm)curForm.dirty=true;
   renderForm();
@@ -3221,7 +3267,7 @@ window.edShare=function(b64,mime){try{var bin=atob(String(b64||"")),u=new Uint8A
 function shotShareTry(){
   if(!window.__shareBlob||!ready||!ROLE)return;
   var b=window.__shareBlob;window.__shareBlob=null;
-  if(!canShot()){toast("Payments from a screenshot are for Office and managing partners",3500);return;}
+  if(!canShot()){errLight("Payments from a screenshot are for Office and managing partners");return;}
   openShot(b,{});
 }
 /* ---------- Signed-in devices (Lijo and Vishak only) ---------- */
@@ -3567,7 +3613,7 @@ function openChangeCode(forced,tempCode,who){
 }
 /* ---------- reset someone's code (Lijo and Vishak only) ---------- */
 function toggleUtrReq(on){
-  var go=function(){google.script.run.withSuccessHandler(function(r){if(r&&r.ok){UTR_REQ=!!r.utrRequired;toast(UTR_REQ?"UTR numbers are required":"UTR numbers are not required");}else toast((r&&r.error)||"Couldn't change this.");}).withFailureHandler(function(){toast("Couldn't change this — check your connection.");}).setUtrRequired(on,AUTH);};
+  var go=function(){google.script.run.withSuccessHandler(function(r){if(r&&r.ok){UTR_REQ=!!r.utrRequired;toast(UTR_REQ?"UTR numbers are required":"UTR numbers are not required");}else errBox((r&&r.error)||"Couldn't change this.");}).withFailureHandler(function(){errBox("Couldn't change this — check your connection.");}).setUtrRequired(on,AUTH);};
   if(on)go();else confirmDialog("Stop requiring UTR numbers?\nBookings can then be saved without them. A managing partner can turn this back on at any time.",go,"Turn off");
 }
 function openResetCode(){
@@ -3597,8 +3643,8 @@ function confirmReset(n){
   confirmDialog("Reset "+n+"'s code?\n"+(shared?"Their old code stops working now. The new code stays until you reset it again.":"Their old code stops working and their devices are signed out. The new code is temporary: they must choose their own when they sign in."),function(){
     google.script.run.withSuccessHandler(function(r){
       if(r&&r.ok)showResetResult(r);
-      else{var e=document.getElementById("formErr");if(e){e.textContent=(r&&r.error)||"Couldn't reset the code.";e.classList.add("show");}else toast((r&&r.error)||"Couldn't reset the code.");}
-    }).withFailureHandler(function(){toast("Couldn't reset the code — check your connection and try again.");}).resetAccessCode(n,AUTH);
+      else{var e=document.getElementById("formErr");if(e){e.textContent=(r&&r.error)||"Couldn't reset the code.";e.classList.add("show");}else errBox((r&&r.error)||"Couldn't reset the code.");}
+    }).withFailureHandler(function(){errBox("Couldn't reset the code — check your connection and try again.");}).resetAccessCode(n,AUTH);
   },"Reset");
 }
 function showResetResult(r){
@@ -4070,8 +4116,8 @@ function markCheckedOut(makeOut,btn){
   btn.disabled=true;btn.textContent="…";
   google.script.run.withSuccessHandler(function(res){
     if(res&&res.ok){draft.checkedOut=res.stamp||"";toast(makeOut?"Checked out":"Check-out cleared");renderForm();load();}
-    else{btn.disabled=false;btn.textContent=makeOut?"Mark checked out":"Undo";toast((res&&res.error)||"Couldn't update.");}
-  }).withFailureHandler(function(e){btn.disabled=false;btn.textContent=makeOut?"Mark checked out":"Undo";toast("Couldn't update — check your connection and try again.");})
+    else{btn.disabled=false;btn.textContent=makeOut?"Mark checked out":"Undo";errBox((res&&res.error)||"Couldn't update.");}
+  }).withFailureHandler(function(e){btn.disabled=false;btn.textContent=makeOut?"Mark checked out":"Undo";errBox("Couldn't update — check your connection and try again.");})
    .setCheckedOut({checkIn:editingOrig.checkIn,checkOut:editingOrig.checkOut,clear:!makeOut},AUTH);
 }
 function markCheckedIn(makeChecked,btn){
@@ -4079,8 +4125,8 @@ function markCheckedIn(makeChecked,btn){
   btn.disabled=true;btn.textContent="…";
   google.script.run.withSuccessHandler(function(res){
     if(res&&res.ok){draft.checkedIn=res.stamp||"";toast(makeChecked?"Checked in":"Check-in cleared");renderForm();load();}
-    else{btn.disabled=false;btn.textContent=makeChecked?"Mark checked in":"Undo";toast((res&&res.error)||"Couldn't update.");}
-  }).withFailureHandler(function(e){btn.disabled=false;btn.textContent=makeChecked?"Mark checked in":"Undo";toast("Couldn't update — check your connection and try again.");})
+    else{btn.disabled=false;btn.textContent=makeChecked?"Mark checked in":"Undo";errBox((res&&res.error)||"Couldn't update.");}
+  }).withFailureHandler(function(e){btn.disabled=false;btn.textContent=makeChecked?"Mark checked in":"Undo";errBox("Couldn't update — check your connection and try again.");})
    .setCheckedIn({checkIn:editingOrig.checkIn,checkOut:editingOrig.checkOut,clear:!makeChecked},AUTH);
 }
 var idFileCache={};
@@ -4202,7 +4248,7 @@ function addIdTile(gal,countEl,f,canDelete,oi){
     var tx=el("div");tx.style.flex="1";var nm=el("div",null,f.name);nm.style.cssText="font-weight:600;word-break:break-all";tx.appendChild(nm);
     tx.appendChild(el("div","faint",(isPdf?"PDF":"File")+" · tap to open"));body.appendChild(tx);
     var op=el("div",null,"Open ↗");op.style.cssText="font-weight:600;color:var(--accent-ink)";body.appendChild(op);
-    body.onclick=function(){op.textContent="…";fetchFile(function(url,err){op.textContent="Open ↗";if(err){toast(err);return;}var a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener";a.download=f.name;document.body.appendChild(a);a.click();a.remove();});};
+    body.onclick=function(){op.textContent="…";fetchFile(function(url,err){op.textContent="Open ↗";if(err){errBox(err);return;}var a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener";a.download=f.name;document.body.appendChild(a);a.click();a.remove();});};
   }
   if(isImg)w.appendChild(cap);
   if(canDelete){
@@ -4213,8 +4259,8 @@ function addIdTile(gal,countEl,f,canDelete,oi){
         dl.disabled=true;dl.textContent="Deleting…";
         google.script.run.withSuccessHandler(function(r){
           if(r&&r.ok){delete idFileCache[f.id];w.remove();var n=gal.children.length;countEl.textContent=n?(n+" file"+(n===1?"":"s")):"No ID uploaded";if(r.empty){draft.idLink="";}toast("ID deleted");load();if(r.empty)renderForm();}
-          else{dl.disabled=false;dl.textContent="Delete";toast((r&&r.error)||"Couldn't delete.");}
-        }).withFailureHandler(function(e){dl.disabled=false;dl.textContent="Delete";toast("Couldn't delete — check your connection and try again.");})
+          else{dl.disabled=false;dl.textContent="Delete";errBox((r&&r.error)||"Couldn't delete.");}
+        }).withFailureHandler(function(e){dl.disabled=false;dl.textContent="Delete";errBox("Couldn't delete — check your connection and try again.");})
          .deleteGuestId({checkIn:oi.checkIn,checkOut:oi.checkOut,fileId:f.id},AUTH);
       },"Delete",true);
     };
@@ -4246,8 +4292,8 @@ function pickAndUploadId(btn){
   var inp=document.createElement("input");inp.type="file";inp.accept="image/*,application/pdf";
   inp.onchange=function(){
     var f=inp.files&&inp.files[0];if(!f)return;
-    if(f.type==="application/pdf"&&f.size>4*1024*1024){toast("This PDF is over 4 MB. Please upload a photo of the ID instead.");return;}
-    if(f.size>25*1024*1024){toast("This file is too large (over 25 MB). Please take a normal photo.");return;}
+    if(f.type==="application/pdf"&&f.size>4*1024*1024){errLight("This PDF is over 4 MB. Please upload a photo of the ID instead.");return;}
+    if(f.size>25*1024*1024){errLight("This file is too large (over 25 MB). Please take a normal photo.");return;}
     btn.disabled=true;btn.textContent="Uploading…";
     shrinkImage(f,function(out,newName){
     var rdr=new FileReader();
@@ -4256,11 +4302,11 @@ function pickAndUploadId(btn){
       google.script.run.withSuccessHandler(function(res){
         btn.disabled=false;btn.textContent=draft.idLink?"Add ID":"Upload ID";
         if(res&&res.ok){draft.idLink=res.link||draft.idLink;toast("ID uploaded");renderForm();load();}
-        else{toast((res&&res.error)||"Upload failed.");}
-      }).withFailureHandler(function(e){btn.disabled=false;btn.textContent=draft.idLink?"Add ID":"Upload ID";toast("Upload failed — check your connection and try again.");})
+        else{errBox((res&&res.error)||"Upload failed.");}
+      }).withFailureHandler(function(e){btn.disabled=false;btn.textContent=draft.idLink?"Add ID":"Upload ID";errBox("Upload failed — check your connection and try again.");})
        .uploadGuestId({checkIn:editingOrig.checkIn,checkOut:editingOrig.checkOut,guest:draft.guestName||"",filename:newName||f.name,mimeType:newName?"image/jpeg":f.type,dataBase64:b64},AUTH);
     };
-    if(out&&out.size>4*1024*1024){btn.disabled=false;btn.textContent=draft.idLink?"Add ID":"Upload ID";toast(f.type==="application/pdf"?"This PDF is over 4 MB. Please upload a photo of the ID instead.":"This file is too large and could not be reduced. Please take a normal photo.");return;}
+    if(out&&out.size>4*1024*1024){btn.disabled=false;btn.textContent=draft.idLink?"Add ID":"Upload ID";errBox(f.type==="application/pdf"?"This PDF is over 4 MB. Please upload a photo of the ID instead.":"This file is too large and could not be reduced. Please take a normal photo.");return;}
     rdr.readAsDataURL(out);
     });
   };
@@ -4271,10 +4317,10 @@ function pickAndUploadIdFor(b,btn,stEl){
   var inp=document.createElement("input");inp.type="file";inp.accept="image/*,application/pdf";
   inp.onchange=function(){
     var f=inp.files&&inp.files[0];if(!f)return;
-    if(f.type==="application/pdf"&&f.size>4*1024*1024){toast("This PDF is over 4 MB. Please upload a photo of the ID instead.");return;}
-    if(f.size>25*1024*1024){toast("This file is too large (over 25 MB). Please take a normal photo.");return;}
+    if(f.type==="application/pdf"&&f.size>4*1024*1024){errLight("This PDF is over 4 MB. Please upload a photo of the ID instead.");return;}
+    if(f.size>25*1024*1024){errLight("This file is too large (over 25 MB). Please take a normal photo.");return;}
     btn.disabled=true;btn.textContent="Uploading…";if(stEl){stEl.textContent="Uploading…";stEl.style.color="var(--faint)";}
-    var fail=function(m){idle();if(stEl){stEl.textContent=b.idLink?"Added — tap the card to view":"Not added yet";stEl.style.color=b.idLink?"var(--s-available)":"var(--faint)";}toast(m);};
+    var fail=function(m){idle();if(stEl){stEl.textContent=b.idLink?"Added — tap the card to view":"Not added yet";stEl.style.color=b.idLink?"var(--s-available)":"var(--faint)";}errBox(m);};
     shrinkImage(f,function(out,newName){
       if(out&&out.size>4*1024*1024){fail(f.type==="application/pdf"?"This PDF is over 4 MB. Please upload a photo of the ID instead.":"This file is too large and could not be reduced. Please take a normal photo.");return;}
       var rdr=new FileReader();
@@ -4313,8 +4359,8 @@ function onCancel(){
   var yes=el("button",null,"Confirm cancellation");yes.style.cssText=FLOAT_PILL+"background:#c0452d;color:#fff;font-weight:700;";
   yes0=yes;
   yes.onclick=function(){var re=refundErr(st,adv);if(re){fieldErr(re[0],re[1]);return;}if(st.forfeited>0&&!armed){armed=true;yes.textContent="Yes, resort keeps "+INR(st.forfeited)+" — confirm";return;}yes.disabled=true;yes.textContent="Cancelling…";
-    google.script.run.withSuccessHandler(function(res){if(res&&res.ok){closeSheet();toast("Booking cancelled");load();}else{yes.disabled=false;yes.textContent="Confirm cancellation";toast((res&&res.error)||"Couldn't cancel.");}})
-     .withFailureHandler(function(e){yes.disabled=false;yes.textContent="Confirm cancellation";toast("Couldn't cancel — check your connection and try again.");})
+    google.script.run.withSuccessHandler(function(res){if(res&&res.ok){closeSheet();toast("Booking cancelled");load();}else{yes.disabled=false;yes.textContent="Confirm cancellation";errBox((res&&res.error)||"Couldn't cancel.");}})
+     .withFailureHandler(function(e){yes.disabled=false;yes.textContent="Confirm cancellation";errBox("Couldn't cancel — check your connection and try again.");})
      .cancelBooking({checkIn:editingOrig.checkIn,checkOut:editingOrig.checkOut,guest:d.guestName||"",source:d.source||"",advance:adv,forfeited:st.forfeited,refunded:adv-st.forfeited,refundDate:st.rDate||"",refundUtr:st.rUtr||"",note:st.note},AUTH);};
   bar.appendChild(yes);bar.appendChild(no);s.appendChild(bar);
 }
@@ -4323,8 +4369,8 @@ function onChangeDates(){
   if(!editingOrig)return;
   var b=bookings.find(function(x){return x.checkIn===editingOrig.checkIn&&x.checkOut===editingOrig.checkOut;});
   if(!b)return;
-  if(b.checkedIn){toast("Already checked in — can't change the dates.");return;}
-  if(b.checkIn<today){toast("Past bookings can't be changed.");return;}
+  if(b.checkedIn){errLight("Already checked in — can't change the dates.");return;}
+  if(b.checkIn<today){errLight("Past bookings can't be changed.");return;}
   var st={ci:b.checkIn,co:b.checkOut,busy:false},n0=nights(b.checkIn,b.checkOut);
   var s=document.getElementById("sheet");s.innerHTML="";
   s.appendChild(el("h2","","Change dates"));
@@ -4380,8 +4426,8 @@ function onMoveTent(){
   if(!editingOrig)return;
   var b=bookings.find(function(x){return x.checkIn===editingOrig.checkIn&&x.checkOut===editingOrig.checkOut;});
   if(!b)return;
-  if(b.checkedIn){toast("Already checked in — can't move to tentative.");return;}
-  if(b.checkIn<today){toast("Past bookings can't be moved to tentative.");return;}
+  if(b.checkedIn){errLight("Already checked in — can't move to tentative.");return;}
+  if(b.checkIn<today){errLight("Past bookings can't be moved to tentative.");return;}
   var tok=(+b.advance||0)+(+b.final||0),n=nights(b.checkIn,b.checkOut);
   var fu=addDays(today,14);if(fu>b.checkIn)fu=addDays(today,7);if(fu>b.checkIn||fu<today)fu="";
   var st={month:b.checkIn.slice(0,7)<today.slice(0,7)?today.slice(0,7):b.checkIn.slice(0,7),nights:n,expected:+b.tariff||0,followUp:fu,note:moveTentNote(b),busy:false};
@@ -4533,7 +4579,7 @@ function onDeleteTent(){
   var bar=el("div","actions");bar.style.cssText=FLOAT_BAR;
   var no=el("button",null,"Keep");no.style.cssText=FLOAT_SOFT;no.onclick=renderTentForm;
   var yes=el("button",null,"Yes, delete");yes.style.cssText=FLOAT_PILL+"background:#c0452d;color:#fff;font-weight:700;";
-  yes.onclick=function(){yes.disabled=true;google.script.run.withSuccessHandler(function(res){if(res&&res.ok){closeSheet();toast("Enquiry deleted");load();}else{yes.disabled=false;toast((res&&res.error)||"Couldn't delete.");}}).withFailureHandler(function(e){yes.disabled=false;toast("Couldn't delete — check your connection and try again.");}).deleteTentative(d.id,AUTH);};
+  yes.onclick=function(){yes.disabled=true;google.script.run.withSuccessHandler(function(res){if(res&&res.ok){closeSheet();toast("Enquiry deleted");load();}else{yes.disabled=false;errBox((res&&res.error)||"Couldn't delete.");}}).withFailureHandler(function(e){yes.disabled=false;errBox("Couldn't delete — check your connection and try again.");}).deleteTentative(d.id,AUTH);};
   bar.appendChild(yes);bar.appendChild(no);s.appendChild(bar);
 }
 function renderTentLost(){
@@ -4554,8 +4600,8 @@ function renderTentLost(){
   var yes=el("button",null,"Confirm lost");yes.style.cssText=FLOAT_PILL+"background:#c0452d;color:#fff;font-weight:700;";
   yes0=yes;
   yes.onclick=function(){var re=refundErr(st,tok);if(re){fieldErr(re[0],re[1]);return;}if(st.forfeited>0&&!armed){armed=true;yes.textContent="Yes, resort keeps "+INR(st.forfeited)+" — confirm";return;}yes.disabled=true;yes.textContent="Saving…";
-    google.script.run.withSuccessHandler(function(res){if(res&&res.ok){closeSheet();toast("Enquiry closed");load();}else{yes.disabled=false;yes.textContent="Confirm lost";toast((res&&res.error)||"Couldn't save.");}})
-     .withFailureHandler(function(e){yes.disabled=false;yes.textContent="Confirm lost";toast("Couldn't save — check your connection and try again.");})
+    google.script.run.withSuccessHandler(function(res){if(res&&res.ok){closeSheet();toast("Enquiry closed");load();}else{yes.disabled=false;yes.textContent="Confirm lost";errBox((res&&res.error)||"Couldn't save.");}})
+     .withFailureHandler(function(e){yes.disabled=false;yes.textContent="Confirm lost";errBox("Couldn't save — check your connection and try again.");})
      .loseTentative({id:d.id,forfeited:st.forfeited,refundDate:st.rDate||"",refundUtr:st.rUtr||"",note:st.note},AUTH);};
   bar.appendChild(yes);bar.appendChild(no);s.appendChild(bar);
 }
@@ -4759,7 +4805,7 @@ function showConfirmation(key){
       var bin=atob(r.b64),arr=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
       var file=null;try{file=new File([arr],r.name,{type:"application/pdf"});}catch(e){}
       shareFileOrSave(file,function(){downloadB64(r.b64,r.name);toast("Saved to your device — share it from your Files app.",5000);});
-    },function(e){shr.disabled=false;shr.textContent="Share PDF";toast("Couldn't make the PDF — check your connection and try again.");});
+    },function(e){shr.disabled=false;shr.textContent="Share PDF";errBox("Couldn't make the PDF — check your connection and try again.");});
   };
   if(!viewOnly())act.appendChild(shr);
   var copy=el("button",null,"Share Text");copy.style.cssText=FLOAT_SOFT;
@@ -4802,7 +4848,7 @@ function downloadB64(b64,name){
     var url=URL.createObjectURL(new Blob([arr],{type:"application/pdf"}));
     var a=document.createElement("a");a.href=url;a.download=name||"confirmation.pdf";document.body.appendChild(a);a.click();
     setTimeout(function(){URL.revokeObjectURL(url);a.remove();},1500);
-  }catch(e){toast("Download blocked here — open the tool's web-app link to download.");}
+  }catch(e){errBox("Download blocked here — open the tool's web-app link to download.");}
 }
 
 /* ---------- Title Case for fixed app wording (buttons, tabs, field labels, headings, chips). Never touches typed data, sentences or the share images. ---------- */
