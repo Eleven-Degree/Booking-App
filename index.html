@@ -585,7 +585,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-17-d"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-17-e"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -908,7 +908,11 @@ function errPaint(){
     var it=el("div");it.style.cssText=multi?"padding:8px 0;"+(i?"border-top:1px solid var(--line)":""):"";
     if(multi&&!q.light){var t2=el("div","",q.title);t2.style.cssText="font-weight:600;font-size:13px;margin-bottom:2px";it.appendChild(t2);}
     var m=el("div","",q.body);m.style.cssText="font-size:14.5px;line-height:1.5;word-break:break-word";it.appendChild(m);
-    if(!q.light){var d=el("div","",errStamp(q));d.style.cssText="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.4;word-break:break-word";it.appendChild(d);}
+    if(!q.light&&ROLE==="full"&&canEdit()){ // technical detail: managing partners only, and only after a tap
+      var d=el("div","",errStamp(q));d.className="errDet";d.style.cssText="display:none;font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.4;word-break:break-word";
+      var dl=el("button","","Details");dl.type="button";dl.className="errDetBtn";dl.setAttribute("aria-expanded","false");dl.style.cssText="border:0;background:none;color:var(--muted);font-size:12px;text-decoration:underline;padding:6px 0 0;cursor:pointer";
+      dl.onclick=function(){var on=d.style.display==="none";d.style.display=on?"block":"none";dl.setAttribute("aria-expanded",on?"true":"false");dl.textContent=on?"Hide details":"Details";};
+      it.appendChild(dl);it.appendChild(d);}
     bd.appendChild(it);
   });
   card.appendChild(bd);
