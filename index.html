@@ -161,6 +161,7 @@ section[hidden]{display:none}
 .brow:hover{border-color:var(--accent)}
 .scard{background:var(--surface);border:1px solid var(--line);border-radius:12px;width:100%}
 .scard:hover{border-color:var(--accent)}
+.scard.idDue{border:1.5px solid #d9a441}
 .scard.od{background:var(--s-booked-bg);border:1.5px solid var(--s-booked)}
 .scbox{padding:0 14px 12px}
 .scrq{background:var(--s-discount-bg);border-left:3px solid var(--s-discount);padding:6px 9px;font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
@@ -588,7 +589,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-17-f"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-18-a"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -961,6 +962,10 @@ function renderDash(){
   var vn=villaNow(t);
   var allArr=bookings.filter(function(b){return b.checkIn===t&&b.status!=="Blocked";});
   var arrivals=allArr.filter(function(b){return !b.checkedIn;}),inNow=allArr.filter(function(b){return b.checkedIn;});
+  var idMiss=allArr.filter(idDue);
+  if(idMiss.length){var bn=el("div","card remwarn");bn.setAttribute("role","button");bn.tabIndex=0;bn.style.cssText="width:100%;text-align:left;margin-bottom:12px;cursor:pointer;box-sizing:border-box";
+    bn.textContent="⚠ Guest ID not uploaded yet — "+idMiss.map(function(b){return b.guestName||b.source||"Guest";}).join(", ")+" (arriving today)";
+    bn.onclick=function(){var c=document.querySelector("#dash .scard.idDue");if(c&&c.scrollIntoView)c.scrollIntoView({behavior:"smooth",block:"center"});};root.appendChild(bn);}
   var allDep=bookings.filter(function(b){return b.checkOut===t&&b.status!=="Blocked";});
   var departures=allDep.filter(function(b){return !b.checkedOut;}),outNow=allDep.length-departures.length;
   var collectToday=bookings.filter(function(b){return isChargeable(b)&&b.checkOut===t&&!b.checkedOut&&balance(b)>0;});
@@ -1843,7 +1848,8 @@ function dashList(title,arr,opts){opts=Object.assign({guests:true},opts||{});var
   var hd=el("div","dhead");hd.appendChild(el("h3","",title));var hslot=el("div");hslot.style.flex="none";hd.appendChild(hslot);c.appendChild(hd);
   if(!arr.length){c.appendChild(el("div","muted","None."));return c;}
   var bl=el("div","blist");
-  arr.forEach(function(b,i){var o=Object.assign({},opts),slot=hslot;
+  arr.forEach(function(b,i){var o=Object.assign({},opts),slot=hslot;o.card=!opts.wa; // Office gets the ID card on today's lists, not on "Arriving tomorrow"
+    
     if(i>0){var sub=el("div","dsub");sub.appendChild(el("span","",(i+1)+" of "+arr.length));slot=el("div");sub.appendChild(slot);bl.appendChild(sub);}
     o.slot=slot;bl.appendChild(bookingRow(b,o));});
   c.appendChild(bl);return c;}
@@ -1935,11 +1941,14 @@ function openPriorStays(b){
 }
 /* One booking with odd data must not blank the whole list: a row that cannot be drawn becomes a small grey line and the rest still show. */
 function bookingRow(b,opts){
-  try{var r0=bookingRow0(b,opts);return(ROLE==="staff"&&b.status!=="Blocked")?staffCard(b,r0):r0;}
+  try{var r0=bookingRow0(b,opts);return((ROLE==="staff"||(ROLE==="office"&&opts&&opts.card))&&b.status!=="Blocked")?staffCard(b,r0):r0;}
   catch(e){noteErr(e);var r=el("div","brow");r.style.cssText="color:var(--muted);font-size:13px;cursor:default";r.textContent="Couldn't show one booking"+(b&&b.checkIn?" ("+b.checkIn+")":"")+" — tap ⟳ to reload";return r;}
 }
 /* Staff Today card: the usual row, plus the special request (2 lines), the extras, and a button to add a guest ID right here.
    Tapping anywhere else on the card still opens the detail window. */
+function idLabel(b){var n=+b.idCount||0;return (n>0?(n+" ID"+(n===1?"":"s")):"ID")+" added — tap the card to view";}
+// a guest arriving today with no ID, after 4 PM: Office and Staff are reminded on the Today page
+function idDue(b){return (ROLE==="staff"||ROLE==="office")&&b.checkIn===today&&!b.idLink&&b.status!=="Blocked"&&b.status!=="Available"&&istNowMin()>=16*60;}
 function staffCard(b,row){
   var w=el("div","scard");
   row.style.cssText="border:0;border-radius:12px 12px 0 0;background:transparent";
@@ -1951,7 +1960,9 @@ function staffCard(b,row){
   if(ex.length){var e=el("div","scex");e.appendChild(el("b","","Extras: "));e.appendChild(document.createTextNode(ex.join(", ")));box.appendChild(e);}
   if(rq||ex.length){box.style.cursor="pointer";box.onclick=function(){openForm(b.checkIn);};}
   var idr=el("div","scid");
-  var lab=el("div","scidt");lab.appendChild(el("b","","Guest ID"));var st=el("span","",b.idLink?"Added — tap the card to view":"Not added yet");st.style.color=b.idLink?"var(--s-available)":"var(--faint)";lab.appendChild(st);
+  var lab=el("div","scidt");lab.appendChild(el("b","","Guest ID"));var due=idDue(b),st=el("span","",b.idLink?idLabel(b):(due?"Not added yet — please upload now":"Not added yet"));st.style.color=b.idLink?"var(--s-available)":(due?"var(--s-discount)":"var(--faint)");if(due){st.style.fontWeight="700";w.classList.add("idDue");}lab.appendChild(st);
+  if(b.idLink&&b.idCount==null&&!b._idAsk){b._idAsk=1; // older uploads: count the files once, then the number is remembered
+    srvRun("listGuestIds",[{checkIn:b.checkIn,checkOut:b.checkOut},AUTH],function(r){if(r&&r.ok&&r.files&&r.files.length){b.idCount=r.files.length;st.textContent=idLabel(b);}},function(){});}
   lab.style.cursor="pointer";lab.onclick=function(){openForm(b.checkIn);};
   var bt=el("button","btn"+(b.idLink?"":" primary"),b.idLink?"+ Add another":"Add ID");bt.type="button";
   bt.onclick=function(ev){ev.stopPropagation();pickAndUploadIdFor(b,bt,st);};
@@ -4327,14 +4338,14 @@ function pickAndUploadIdFor(b,btn,stEl){
     if(f.type==="application/pdf"&&f.size>4*1024*1024){errLight("This PDF is over 4 MB. Please upload a photo of the ID instead.");return;}
     if(f.size>25*1024*1024){errLight("This file is too large (over 25 MB). Please take a normal photo.");return;}
     btn.disabled=true;btn.textContent="Uploading…";if(stEl){stEl.textContent="Uploading…";stEl.style.color="var(--faint)";}
-    var fail=function(m){idle();if(stEl){stEl.textContent=b.idLink?"Added — tap the card to view":"Not added yet";stEl.style.color=b.idLink?"var(--s-available)":"var(--faint)";}errBox(m);};
+    var fail=function(m){idle();if(stEl){stEl.textContent=b.idLink?idLabel(b):"Not added yet";stEl.style.color=b.idLink?"var(--s-available)":"var(--faint)";}errBox(m);};
     shrinkImage(f,function(out,newName){
       if(out&&out.size>4*1024*1024){fail(f.type==="application/pdf"?"This PDF is over 4 MB. Please upload a photo of the ID instead.":"This file is too large and could not be reduced. Please take a normal photo.");return;}
       var rdr=new FileReader();
       rdr.onload=function(){
         var b64=String(rdr.result).split(",")[1];
         google.script.run.withSuccessHandler(function(res){
-          if(res&&res.ok){b.idLink=res.link||b.idLink||"added";idle();if(stEl){stEl.textContent="Added — tap the card to view";stEl.style.color="var(--s-available)";}btn.className="btn";toast("ID uploaded");load();}
+          if(res&&res.ok){b.idLink=res.link||b.idLink||"added";b.idCount=res.count||((+b.idCount||0)+1);idle();if(stEl){stEl.textContent=idLabel(b);stEl.style.color="var(--s-available)";stEl.style.fontWeight="";var cd=stEl.closest&&stEl.closest(".scard");if(cd)cd.classList.remove("idDue");}btn.className="btn";toast("ID uploaded");load();}
           else fail((res&&res.error)||"Upload failed.");
         }).withFailureHandler(function(e){fail("Upload failed — check your connection and try again.");})
          .uploadGuestId({checkIn:b.checkIn,checkOut:b.checkOut,guest:b.guestName||"",filename:newName||f.name,mimeType:newName?"image/jpeg":f.type,dataBase64:b64},AUTH);
