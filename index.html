@@ -589,7 +589,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-21-e"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-21-h"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -2257,7 +2257,7 @@ function acctFigures(ym){
   var gross=0,collected=0,outstanding=0,nightsSold=0;
   inMonth.forEach(function(b){gross+=billed(b);collected+=((+b.advance||0)+(+b.final||0));outstanding+=Math.max(0,balance(b));nightsSold+=nights(b.checkIn,b.checkOut);});
   var tentTok=tentTokens(ym); collected+=tentTok;
-  // of that, what was actually PAID during this month (payment date in the month; a payment with no date counts on the check-in date; a token with no date counts in its month)
+  // of that, what was actually PAID during this month, for this month's stays (payment date in the month; a payment with no date counts on the check-in date; a token with no date counts in its month)
   var recvIn=0;
   inMonth.forEach(function(b){ if(+b.advance>0&&(b.advTxnDate||b.checkIn).slice(0,7)===ym)recvIn+=+b.advance; if(+b.final>0&&(b.finTxnDate||b.checkIn).slice(0,7)===ym)recvIn+=+b.final; });
   tentative.forEach(function(t){ if(t.month===ym&&+t.token>0&&(!t.tokenDate||String(t.tokenDate).slice(0,7)===ym))recvIn+=+t.token; });
@@ -2407,7 +2407,7 @@ function acctShareBody(ym){
       +'<div style="flex:1 1 auto;min-width:0;color:'+(bold?'#1b2a1f':'#6b7566')+'">'+label+'</div>'
       +'<div style="flex:0 0 auto;white-space:nowrap;text-align:right;color:'+(color||'#1b2a1f')+'">'+val+'</div></div>';
   }
-  var tiles=stat("Gross tariff",INR(F.gross))+stat("Collected",INR(F.collected))+stat("Received in "+MONTHS[m].slice(0,3),INR(F.recvIn),F.collected>F.recvIn?INR(F.collected-F.recvIn)+" paid earlier":"all paid this month")+stat("Outstanding",INR(F.outstanding))
+  var tiles=stat("Gross tariff",INR(F.gross))+stat("Collected",INR(F.collected))+stat("Received for "+MONTHS[m].slice(0,3)+" stays",INR(F.recvIn),F.collected>F.recvIn?INR(F.collected-F.recvIn)+" paid earlier":"all paid this month")+stat("Outstanding",INR(F.outstanding))
     +stat("Nights sold",String(F.nightsSold),F.occ+"% occupancy")+stat("Expenses",INR(F.monthExp))+stat("Profit",INR(F.profit),"gross − expenses")+stat("Profit after commission",INR(F.profit-F.commission),"profit − 20% commission");
   var settle=srow("Profit",INR(F.profit))
     +srow("Shabeer Ali's 20% Commission","− "+INR(F.commission),"#b4472e")
@@ -2873,7 +2873,7 @@ function renderAcct(){
   tiles.appendChild(tile("Nights sold",F.nightsSold+" ",F.occ+"% occ"));
   tiles.appendChild(tile("Gross tariff",INR(F.gross)));
   tiles.appendChild(tile("Collected",INR(F.collected),F.tentTokens>0?"incl. "+INR(F.tentTokens)+" tentative":""));
-  tiles.appendChild(tile("Received in "+MONTHS[+acctYM.slice(5,7)-1].slice(0,3),INR(F.recvIn),F.collected>F.recvIn?INR(F.collected-F.recvIn)+" paid earlier":"all paid this month"));
+  tiles.appendChild(tile("Received for "+MONTHS[+acctYM.slice(5,7)-1].slice(0,3)+" stays",INR(F.recvIn),F.collected>F.recvIn?INR(F.collected-F.recvIn)+" paid earlier":"all paid this month"));
   tiles.appendChild(tile("Outstanding",INR(F.outstanding)));
   tiles.appendChild(tile("Expenses",INR(F.monthExp)));
   tiles.appendChild(tile("Profit",INR(F.profit),"gross − expenses"));
@@ -4068,7 +4068,7 @@ function syncRef(total,st){var b=document.getElementById("refBox");if(b)b.style.
 function refundErr(st,total){return (total-st.forfeited)>0?refCheckJS("Refund payment date","Refund UTR number","refund",UTR_REQ,st.rDate,st.rUtr):null;}
 function syncTok(){var d=tentDraft;if(!d)return;var x=document.getElementById("tokX"),t=document.getElementById("tokDt"),on=(+d.token||0)>0;if(x)x.style.display=on?"":"none";if(t)t.style.visibility=on?"":"hidden";}
 function tokErr(d){var on=(+d.token||0)>0;if(!on)return null;return refCheckJS("Token payment date","Token UTR number","token",UTR_REQ&&!d.tokLegacy,d.tokenDate,d.tokenUtr);}
-function refCheckJS(ld,lu,name,req,dt,u){var ul=utrList(u);if(!req&&!dt&&!ul.length)return null;if(!dt)return [ld,"Choose the date of the "+name+" payment."];if(dt>today)return [ld,"The "+name+" payment date cannot be in the future."];if(!ul.length||!ul.every(function(x){return /^\d{12}$/.test(x);}))return [lu,"Enter the 12-digit UTR number of the "+name+" UPI payment (for more than one, keep typing — each is 12 digits)."];return null;}
+function refCheckJS(ld,lu,name,req,dt,u){var ul=utrList(u);if(!req&&!dt&&!ul.length)return null;if(!dt)return [ld,"Choose the date of the "+name+" payment."];if(dt>today)return [ld,"The "+name+" payment date cannot be in the future."];if(!ul.length&&!req)return null;if(!ul.length||!ul.every(function(x){return /^\d{12}$/.test(x);}))return [lu,"Enter the 12-digit UTR number of the "+name+" UPI payment (for more than one, keep typing — each is 12 digits)."];return null;}
 function utrHintId(id,t){var n=utrHint(t);n.id=id;n.setAttribute("data-orig",t);return n;}
 function utrHint(t){var n=el("div","faint",t);n.style.cssText="font-size:12px;margin:-2px 2px 8px";return n;}
 function payHead(t){var h=el("div","muted",t);h.style.cssText="font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;margin:8px 2px 8px";return h;}
@@ -4091,7 +4091,7 @@ function payErr(d){
     if(!req&&!dt&&!utrList(u).length)return null; // not required and nothing entered
     if(!dt)return [lbl+" payment date","Choose the date of the "+name+" payment."];
     if(dt>today)return [lbl+" payment date","The "+name+" payment date cannot be in the future."];
-    var ul=utrList(u);if(bank){if(!ul.length)return null;if(!ul.every(function(x){return /^[A-Za-z0-9]{12,22}$/.test(x);}))return [lbl+" UTR number","Enter the UTR / reference number of the "+name+" bank transfer (12 to 22 letters and digits; for more than one, separate them with a comma)."];return null;}
+    var ul=utrList(u);if(!ul.length&&!req)return null;if(bank){if(!ul.length)return null;if(!ul.every(function(x){return /^[A-Za-z0-9]{12,22}$/.test(x);}))return [lbl+" UTR number","Enter the UTR / reference number of the "+name+" bank transfer (12 to 22 letters and digits; for more than one, separate them with a comma)."];return null;}
     if(!ul.length||!ul.every(function(x){return /^\d{12}$/.test(x);}))return [lbl+" UTR number","Enter the 12-digit UTR number of the "+name+" UPI payment (for more than one, keep typing — each is 12 digits)."];
     return null;};
   var legacy=!!d.advLegacy; // earlier booking made before UTRs existed: advance details may stay blank
