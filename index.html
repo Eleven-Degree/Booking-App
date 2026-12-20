@@ -589,7 +589,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-21-c"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-21-e"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -2289,9 +2289,8 @@ function openingMonth(){
   for(var k in settlement){ if(settlement[k]&&+settlement[k].cashOpen>0){ if(!earliest||k<earliest) earliest=k; } }
   return earliest||CASH_OPENING_DEFAULT_MONTH;
 }
-function cashInHand(asOf){ // asOf (a closed month, "YYYY-MM"): the figure as it stood on the last day of that month — later months and later withdrawals are left out
+function cashInHand(){
   var om=openingMonth(), cur=today.slice(0,7);
-  if(asOf&&asOf>om&&asOf<cur)cur=asOf;else asOf=null;
   var openAmt=(settlement[om]&&+settlement[om].cashOpen)||0;
   var total=openAmt, parts=[{ym:om,amount:openAmt,kind:"opening"}];
   var set={};
@@ -2300,22 +2299,13 @@ function cashInHand(asOf){ // asOf (a closed month, "YYYY-MM"): the figure as it
   if(monthExpenses(cur).some(function(e){return +e.amount>0;})) set[cur]=1; // current month's expenses count even if it has no bookings yet
   Object.keys(set).sort().forEach(function(ym){
     if(ym<=om) return; // everything up to & including the opening month is covered by the opening figure
-    if(asOf&&ym>asOf){ // a month after the one being viewed: only money already received by then (advances / tokens paid on or before the last day; an undated advance counts as received, as it does on Today)
-      var endD=asOf+"-31", fv=0;
-      bookings.forEach(function(b){ if(b.status==="Blocked"||b.status==="Available"||addDays(b.checkOut,-1).slice(0,7)!==ym) return;
-        if(+b.advance>0&&(!b.advTxnDate||b.advTxnDate<=endD)) fv+=+b.advance;
-        if(+b.final>0&&b.finTxnDate&&b.finTxnDate<=endD) fv+=+b.final; });
-      tentative.forEach(function(t){ if(t.month===ym&&+t.token>0&&(!t.tokenDate||t.tokenDate<=endD)) fv+=+t.token; });
-      if(fv){ total+=fv; parts.push({ym:ym,amount:fv,kind:"verified",exp:0}); }
-      return;
-    }
     var F=acctFigures(ym);
     // past months: profit − 20%; the CURRENT month: verified payments received − this month's expenses; future months: verified payments received
     var v=(ym<cur)?(F.profit-F.commission+F.tentTokens):(ym===cur?(F.collected-F.monthExp):F.collected);
     total+=v; parts.push({ym:ym,amount:v,kind:(ym<cur?"net":"verified"),exp:(ym===cur?F.monthExp:0)});
   });
   var wd=0,wn=0;
-  partnerWithdrawals.forEach(function(w){ var wm=(w.month||w.date.slice(0,7)); if(wm>om&&(!asOf||wm<=asOf)){wd+=w.amount;wn++;} }); // earlier ones are already inside the opening figure
+  partnerWithdrawals.forEach(function(w){ if((w.month||w.date.slice(0,7))>om){wd+=w.amount;wn++;} }); // earlier ones are already inside the opening figure
   // Shabeer Ali: past months already count profit - 20% (commission assumed paid, agency dues assumed received), so only what that did NOT cover is applied:
   // (1) last month's close-out with him (carried balance), (2) what we paid him THIS month, (3) what he paid us THIS month. Typed once, in his settlement card.
   var sc=0,sp=0,sr=0;
@@ -2323,12 +2313,12 @@ function cashInHand(asOf){ // asOf (a closed month, "YYYY-MM"): the figure as it
     sc=-settleParts(shiftMonth(cur,-1)).closeout; // he owed us (+close-out) and hasn't paid -> less cash; we owed him -> more cash
     var sm=settlement[cur]||{}; sp=+sm.advance||0; sr=+sm.paidBack||0;
   }
-  return {asOf:asOf,total:total-wd+sc-sp+sr,parts:parts,openMonth:om,withdrawn:wd,wdCount:wn,shabCarry:sc,paidShab:sp,gotShab:sr};
+  return {total:total-wd+sc-sp+sr,parts:parts,openMonth:om,withdrawn:wd,wdCount:wn,shabCarry:sc,paidShab:sp,gotShab:sr};
 }
 // condense the Cash-in-Hand breakdown so the list stays short: everything older than the
 // previous month folds into one "Earlier" line; the previous, current and future months stay itemised.
 function condensedCashParts(C){
-  var cur=C.asOf||today.slice(0,7), prev=shiftMonth(cur,-1);
+  var cur=today.slice(0,7), prev=shiftMonth(cur,-1);
   var out=[], earlierSum=0, earlierLast=null, en=0, futSum=0, futLast=null, fn=0;
   C.parts.forEach(function(p){
     if(p.kind==="opening") return; // shown as its own "Opening Balance" row below
@@ -2345,8 +2335,8 @@ function condensedCashParts(C){
   });
   if(fn){ var fm=+futLast.slice(5,7)-1; out.push({label:"Future Bookings (through "+MONTHS[fm].slice(0,3)+" "+futLast.slice(0,4)+")",amount:futSum,note:""}); }
   if(C.shabCarry) out.push({label:"Balance with Shabeer Ali from "+MONTHS[+prev.slice(5,7)-1],amount:Math.abs(C.shabCarry),note:C.shabCarry<0?"he owed us":"we owed him",sign:C.shabCarry<0?"-":"+"});
-  if(C.paidShab) out.push({label:"Eleven Degree paid Shabeer Ali",amount:C.paidShab,note:C.asOf?"in "+MONTHS[+cur.slice(5,7)-1].slice(0,3):"this month",sign:"-"});
-  if(C.gotShab) out.push({label:"Shabeer Ali paid Eleven Degree",amount:C.gotShab,note:C.asOf?"in "+MONTHS[+cur.slice(5,7)-1].slice(0,3):"this month",sign:"+"});
+  if(C.paidShab) out.push({label:"Eleven Degree paid Shabeer Ali",amount:C.paidShab,note:"this month",sign:"-"});
+  if(C.gotShab) out.push({label:"Shabeer Ali paid Eleven Degree",amount:C.gotShab,note:"this month",sign:"+"});
   if(C.wdCount) out.push({label:"Partner Withdrawals",amount:C.withdrawn,note:C.wdCount+(C.wdCount===1?" entry":" entries"),wd:true});
   return out;
 }
@@ -2377,47 +2367,13 @@ function openOpeningDetail(){
   var back=el("button","btn primary","Close");back.style.cssText="flex:1";back.onclick=closeSheet;act.appendChild(back);s.appendChild(act);
   document.getElementById("scrim").hidden=false;
 }
-var cashViewYm=""; // "" = Today; otherwise a closed month ("YYYY-MM") shown as its month-end
-function cashMonthsList(){ // closed months after the opening month, oldest first
-  var om=openingMonth(), cur=today.slice(0,7), out=[], m=shiftMonth(om,1), n=0;
-  while(m<cur&&n++<120){ out.push(m); m=shiftMonth(m,1); }
-  return out;
-}
 function cashCard(){
-  var c=el("div","card");c.style.marginTop="12px";
-  var ml=cashMonthsList();
-  if(cashViewYm&&ml.indexOf(cashViewYm)<0)cashViewYm="";
-  paintCash(c);
-  return c;
-}
-function paintCash(c){
-  c.innerHTML="";
-  var ml=cashMonthsList(), ym=cashViewYm;
-  var C=cashInHand(ym||undefined), om=C.openMonth, openAmt=0;
+  var C=cashInHand(), om=C.openMonth, openAmt=0;
   C.parts.forEach(function(p){ if(p.kind==="opening")openAmt=p.amount; });
+  var c=el("div","card");c.style.marginTop="12px";
   var hd=el("div");hd.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:10px";
   hd.appendChild(el("h3","","Cash in Hand"));
   c.appendChild(hd);
-  if(ml.length){ // Today | Month-end switch + month picker
-    var sw=el("div");sw.style.cssText="display:flex;gap:6px;margin:10px 0 8px";
-    function seg(label,on,fn){var b=el("button","btn",label);b.type="button";b.style.cssText="flex:1;min-height:38px"+(on?";background:var(--s-available);color:#fff;border-color:var(--s-available)":"");b.setAttribute("aria-pressed",on?"true":"false");b.onclick=fn;sw.appendChild(b);}
-    seg("Today",!ym,function(){cashViewYm="";paintCash(c);});
-    seg("Month-end",!!ym,function(){cashViewYm=cashViewYm||ml[ml.length-1];paintCash(c);});
-    c.appendChild(sw);
-    if(ym){
-      var pk=el("div");pk.style.cssText="display:flex;align-items:center;gap:8px;margin:0 0 8px";
-      var i=ml.indexOf(ym);
-      var pb=el("button","btn","‹");pb.type="button";pb.setAttribute("aria-label","Previous month");pb.style.cssText="flex:0 0 44px;width:44px;min-width:0;padding:0;min-height:40px";pb.onclick=function(){if(i>0){cashViewYm=ml[i-1];paintCash(c);}};
-      var nb=el("button","btn","›");nb.type="button";nb.setAttribute("aria-label","Next month");nb.style.cssText="flex:0 0 44px;width:44px;min-width:0;padding:0;min-height:40px";nb.onclick=function(){if(i<ml.length-1){cashViewYm=ml[i+1];paintCash(c);}};
-      var sl=el("select");sl.setAttribute("aria-label","Month");sl.style.cssText="flex:1 1 0;min-width:0;min-height:40px;font:inherit;padding:0 8px";
-      ml.slice().reverse().forEach(function(m){var o=document.createElement("option");o.value=m;o.textContent=monthLabel(m);if(m===ym)o.selected=true;sl.appendChild(o);});
-      sl.onchange=function(){cashViewYm=sl.value;paintCash(c);};
-      pk.appendChild(pb);pk.appendChild(sl);pk.appendChild(nb);c.appendChild(pk);
-    }
-    var sub=el("div","faint");sub.style.cssText="font-size:11.5px;margin:0 0 6px";
-    sub.textContent=ym?("As at the last day of "+monthLabel(ym)+" — worked out from today's data, so later edits to bookings or expenses change it"):"As of today";
-    c.appendChild(sub);
-  }
   if(!(openAmt>0)){ // nothing entered yet: a single clickable row explains where to enter it (once set, the "Opening Balance 🔒" row below takes over)
     var ur=el("div");ur.style.cssText="display:flex;justify-content:space-between;gap:12px;padding:5px 0;cursor:pointer";
     var ul=el("div","muted");ul.appendChild(document.createTextNode("Opening Balance ⚠"));var us=el("span","faint");us.style.cssText="font-size:11.5px;margin-left:6px";us.textContent="not set ›";ul.appendChild(us);
@@ -2432,15 +2388,11 @@ function paintCash(c){
     r.appendChild(lab);r.appendChild(val);c.appendChild(r);
   });
   var tr=el("div");tr.style.cssText="display:flex;justify-content:space-between;gap:12px;font-weight:700;border-top:1px solid var(--line);margin-top:4px;padding-top:9px";
-  var tl=el("div");tl.appendChild(document.createTextNode(ym?("Cash in Hand at end of "+MONTHS[+ym.slice(5,7)-1]):"Cash in Hand"));var ts=el("div","faint","after payments to and from Shabeer Ali");ts.style.cssText="font-size:11.5px;font-weight:400;margin-top:1px";tl.appendChild(ts);tr.appendChild(tl);
+  var tl=el("div");tl.appendChild(document.createTextNode("Cash in Hand"));var ts=el("div","faint","after payments to and from Shabeer Ali");ts.style.cssText="font-size:11.5px;font-weight:400;margin-top:1px";tl.appendChild(ts);tr.appendChild(tl);
   var tv=el("div");tv.style.cssText="font-variant-numeric:tabular-nums;color:var(--s-available)";tv.textContent=INR(C.total);tr.appendChild(tv);c.appendChild(tr);
-  if(ym){ // how much the cash moved during that month = month-end minus the previous month-end
-    var pm=shiftMonth(ym,-1), prevTotal=(pm>om)?cashInHand(pm).total:cashInHand(ym).parts.filter(function(p){return p.kind==="opening";}).reduce(function(a,p){return a+p.amount;},0);
-    var mv=C.total-prevTotal, cg=el("div","faint");cg.style.cssText="font-size:12px;margin-top:8px";
-    cg.textContent="Change during "+MONTHS[+ym.slice(5,7)-1]+": "+(mv<0?"− ":"+ ")+INR(Math.abs(mv));c.appendChild(cg);
-  }
   var wb=el("button","btn","Partner Withdrawals");wb.type="button";wb.style.cssText="margin-top:10px;width:100%";wb.onclick=openWithdrawals;c.appendChild(wb);
   var note=el("div","faint");note.style.cssText="font-size:11.5px;margin-top:8px";note.textContent="Partner withdrawals are deducted. For Shabeer Ali: last month's balance with him, what we paid him this month (deducted) and what he paid us this month (added) all come from his settlement card. Older months are summed into one “Earlier” line. Past months count profit − Shabeer Ali's 20%; the current month counts verified payments received minus that month's expenses; future months count verified payments received. The Opening Balance is read from the Settlement sheet; tap that row for details.";c.appendChild(note);
+  return c;
 }
 function acctShareBody(ym){
   var F=acctFigures(ym), m=+ym.slice(5,7)-1, title=MONTHS[m]+" "+ym.slice(0,4), hePays=F.closeout>=0;
@@ -2464,10 +2416,10 @@ function acctShareBody(ym){
     +(F.adv?srow(F.auto?"Eleven Degree paid Shabeer Ali":"Advance Eleven Degree paid Shabeer Ali","+ "+INR(F.adv),"#2f7d4f"):"")
     +(F.auto&&F.paidBack?srow("Shabeer Ali paid Eleven Degree","− "+INR(F.paidBack),"#b4472e"):"")
     +srow(hePays?"Close-out — Shabeer Ali pays Eleven Degree":"Close-out — Eleven Degree pays Shabeer Ali",INR(Math.abs(F.closeout)),hePays?"#2f7d4f":"#b4472e",true);
-  var C=ROLE==="office"?{parts:[],total:0}:cashInHand(ym);
+  var C=ROLE==="office"?{parts:[],total:0}:cashInHand();
   var cashRows=ROLE==="office"?"":condensedCashParts(C).map(function(p){
     return srow(esc(p.label.replace(/\s*\uD83D\uDD12/,""))+(p.note?' <span style="font-size:12px;color:#9aa192">'+esc(p.note)+'</span>':''),(p.wd||p.sign==="-")?('<span style="color:#b4472e">− '+INR(p.amount)+'</span>'):(p.sign==="+"?'<span style="color:#2f7d4f">+ '+INR(p.amount)+'</span>':INR(p.amount)));
-  }).join("")+srow((C.asOf?'Cash in Hand at end of '+MONTHS[m]:'Cash in Hand')+'<div style="font-size:11.5px;font-weight:400;color:#9aa192;margin-top:1px">after payments to and from Shabeer Ali</div>',INR(C.total),"#2f7d4f",true);
+  }).join("")+srow('Cash in Hand<div style="font-size:11.5px;font-weight:400;color:#9aa192;margin-top:1px">after payments to and from Shabeer Ali</div>',INR(C.total),"#2f7d4f",true);
   var logo=(document.querySelector(".brand img")||{}).src||"";
   var stamp=new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
   return '<div class="ac-wrap" style="width:820px;max-width:none;box-sizing:border-box;background:#faf9f4;padding:22px 22px 18px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1b2a1f">'
@@ -2930,6 +2882,7 @@ function renderAcct(){
   if(ROLE=="full")root.appendChild(occupancyCard());
   root.appendChild(settlementCard(F.gross,F.monthExp,F.agencyAmt));
   if(ROLE!=="office")root.appendChild(cashCard()); // Cash in Hand section: Partner only
+  if(ROLE==="full"&&canEdit())root.appendChild(paymentsCard());
   if(ROLE==="full"&&canEdit())root.appendChild(accRepCard());
   if(ROLE==="full")root.appendChild(utrExportCard());
   var monthTent=tentative.filter(function(t){return t.month===acctYM&&(+t.token||0)>0;});
@@ -3580,6 +3533,60 @@ function maDraw(){
   var ar=el("div");ar.style.cssText="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap";var ai=el("input");ai.type="text";ai.placeholder="Name of the account holder";ai.style.cssText="flex:1;min-width:140px";ar.appendChild(ai);ar.appendChild(msBtn("Add",function(){maCall({action:"add",newName:ai.value});},"btn primary"));ad.appendChild(ar);box.appendChild(ad);
 }
 /* Accounts screen card (managing partners): the month's UPI money by the account it was received in */
+var payRecv=null, payFilt={type:"All",mode:"All"}; // the month's payments list (managing partners)
+function paymentsCard(){
+  var c=el("div","card");c.style.marginTop="12px";
+  c.appendChild(el("h3","","Payments received · "+MONTHS[+acctYM.slice(5,7)-1]+" "+acctYM.slice(0,4)));
+  var nt=el("div","muted","Every payment taken this month, by payment date, whichever stay it is for. A payment with no date is shown on the check-in date.");nt.style.cssText="font-size:12px;margin:2px 0 8px";c.appendChild(nt);
+  var chips=el("div"),sum=el("div"),list=el("div"),dl=el("button","btn","⬇ Download (Excel)");
+  chips.style.cssText="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px";
+  sum.style.cssText="display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--line)";
+  dl.type="button";dl.style.cssText="width:100%;margin-top:10px";
+  c.appendChild(chips);c.appendChild(sum);c.appendChild(list);c.appendChild(dl);
+  function pill(label,k){var b=el("button","btn",label);b.type="button";var on=payFilt[k]===label;b.setAttribute("aria-pressed",on?"true":"false");
+    b.style.cssText="flex:0 0 auto;width:auto;min-width:0;min-height:32px;padding:0 12px;font-size:13px;border-radius:16px"+(on?";background:var(--s-available);color:#fff;border-color:var(--s-available)":"");
+    b.onclick=function(){payFilt[k]=label;paint();};chips.appendChild(b);}
+  function paint(){
+    chips.innerHTML="";list.innerHTML="";sum.innerHTML="";var r=payRecv;
+    if(!r||r.ym!==acctYM){var l=el("div","muted","Loading…");l.style.fontSize="12.5px";list.appendChild(l);return;}
+    if(r.err){var e=el("div","muted",r.err);e.style.fontSize="12.5px";list.appendChild(e);return;}
+    ["All","Advance","Balance","Token"].forEach(function(x){pill(x,"type");});
+    ["All","UPI","Cash","Bank","UPI + Cash"].forEach(function(x){pill(x,"mode");});
+    var rows=r.rows.filter(function(p){return (payFilt.type==="All"||p.type===payFilt.type)&&(payFilt.mode==="All"||(payFilt.mode==="Bank"?p.mode==="Bank Transfer":p.mode===payFilt.mode));});
+    var tot=rows.reduce(function(a,p){return a+p.amount;},0);
+    sum.appendChild(el("span","muted",rows.length+(rows.length===1?" payment":" payments")));var tv=el("b",null,INR(tot));sum.appendChild(tv);
+    if(!rows.length){var n0=el("div","muted","No payments match.");n0.style.cssText="font-size:13px;padding:10px 0";list.appendChild(n0);return;}
+    rows.forEach(function(p){
+      var row=el("div");row.style.cssText="padding:8px 2px;border-bottom:1px solid var(--line)";
+      var a=el("div");a.style.cssText="display:flex;justify-content:space-between;gap:10px";a.appendChild(el("b",null,p.guest||"Guest"));var am=el("b",null,INR(p.amount));am.style.cssText="font-variant-numeric:tabular-nums;white-space:nowrap";a.appendChild(am);row.appendChild(a);
+      var b=el("div","muted");b.style.cssText="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-top:2px";
+      b.appendChild(el("span",null,shotD(p.date)+" · "+p.mode));b.appendChild(el("span",null,p.checkIn?("Stay "+shotD(p.checkIn)+" – "+shotD(p.checkOut)):"Tentative"));row.appendChild(b);
+      var tg=el("div");tg.style.cssText="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap";
+      function tag(t,warn){var x=el("span",null,t);x.style.cssText="font-size:11px;padding:1px 8px;border-radius:8px;background:"+(warn?"#fbe3d6":"var(--bg2,#eef2ea)")+";color:"+(warn?"#8a3b12":"var(--ink,#1b2a1f)");tg.appendChild(x);}
+      tag(p.type);if(p.cancelled)tag("Cancelled",true);row.appendChild(tg);
+      if(p.note){var nn=el("div","faint",p.note);nn.style.cssText="font-size:11.5px;margin-top:3px";row.appendChild(nn);}
+      list.appendChild(row);
+    });
+  }
+  var DL="⬇ Download (Excel)";
+  dl.onclick=function(){
+    dl.disabled=true;dl.textContent="Preparing…";
+    function done(){dl.disabled=false;dl.textContent=DL;}
+    srvRun("exportPaymentsList",[acctYM,AUTH],function(r){
+      done();
+      if(!r||!r.ok){errBox((r&&r.error)||"Couldn't build the file.");return;}
+      var MIME="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",bin=atob(r.b64),u=new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+      var blob=new Blob([u],{type:MIME}),file=new File([blob],r.name,{type:MIME});
+      shareFileOrSave(file,function(){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=r.name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},4000);toast("Saved "+r.name);});
+    },function(){done();errBox("Couldn't build the file — check your connection.");},60000);
+  };
+  var ym=acctYM;
+  srvRun("paymentsReceived",[ym,AUTH],function(res){
+    payRecv=(res&&res.ok)?res:{ym:ym,err:(res&&res.error)||"Couldn't load."};
+    if(c.isConnected)paint();},function(){payRecv={ym:ym,err:"Couldn't load — check the connection."};if(c.isConnected)paint();});
+  paint();return c;
+}
 function accRepCard(){
   var c=el("div","card");c.style.marginTop="12px";var mo=MONTHS[+acctYM.slice(5,7)-1];
   c.appendChild(el("h3","","Received by account · "+mo+" "+acctYM.slice(0,4)));
