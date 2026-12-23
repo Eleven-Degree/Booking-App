@@ -626,7 +626,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-23-b"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-23-c"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -3617,7 +3617,7 @@ function paymentsCard(){
       var b=el("div","muted");b.style.cssText="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-top:2px";
       b.appendChild(el("span",null,shotD(p.date)+" · "+p.mode));b.appendChild(el("span",null,p.checkIn?("Stay "+shotD(p.checkIn)+" – "+shotD(p.checkOut)):"Tentative"));row.appendChild(b);
       var tg=el("div");tg.style.cssText="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap";
-      function tag(t,warn){var x=el("span",null,t);x.style.cssText="font-size:11px;padding:1px 8px;border-radius:8px;background:"+(warn?"#fbe3d6":"var(--bg2,#eef2ea)")+";color:"+(warn?"#8a3b12":"var(--ink,#1b2a1f)");tg.appendChild(x);}
+      function tag(t,warn){var x=el("span",null,t);x.style.cssText="font-size:11px;padding:1px 8px;border-radius:8px;background:"+(warn?"var(--s-booked-bg)":"var(--surface-2)")+";color:"+(warn?"var(--s-booked)":"var(--ink)")+";border:1px solid var(--line)";tg.appendChild(x);}
       tag(p.type);if(p.cancelled)tag("Cancelled",true);row.appendChild(tg);
       if(p.note){var nn=el("div","faint",p.note);nn.style.cssText="font-size:11.5px;margin-top:3px";row.appendChild(nn);}
       list.appendChild(row);
@@ -3888,13 +3888,13 @@ function renderForm(){
     cr.appendChild(selectField("Payment mode",PAYMODES.map(function(p){return p||"—";}),d.paymentMode||"—",function(v){d.paymentMode=v==="—"?"":v;syncPay();}));
     s.appendChild(cr);
     var finX=el("div");finX.id="finX";
-    var split=el("div");split.id="finSplit";split.style.cssText="background:var(--chip,#eef2ea);border-radius:12px;padding:10px 12px 2px;margin:0 0 12px";
-    var sh1=el("div","muted","Split payment");sh1.style.cssText="font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;margin:0 0 8px";split.appendChild(sh1);
+    var split=el("div");split.id="finSplit";split.style.cssText="background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:10px 12px 2px;margin:0 0 12px";
+    var sh1=el("div","muted","Split payment");sh1.style.cssText="color:var(--ink);font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;margin:0 0 8px";split.appendChild(sh1);
     var sr=el("div","row2 keep");
     sr.appendChild(inputField("Paid by UPI ₹","number",d.finUpi||"",function(v){d.finUpi=+v||0;syncPay();},"0"));
-    var cashF=inputField("Paid by cash ₹","number","",function(){},"0");var cashI=cashF.querySelector("input");cashI.id="finCashAmt";cashI.readOnly=true;cashI.tabIndex=-1;cashI.style.opacity=".75";sr.appendChild(cashF);
+    var cashF=inputField("Paid by cash ₹","number","",function(){},"0");var cashI=cashF.querySelector("input");cashI.id="finCashAmt";cashI.readOnly=true;cashI.tabIndex=-1;cashI.style.cssText+=";background:var(--surface);color:var(--muted);opacity:1";sr.appendChild(cashF);
     split.appendChild(sr);
-    var sn=el("div","muted","");sn.id="finSplitNote";sn.style.cssText="font-size:12.5px;margin:-6px 2px 10px";split.appendChild(sn);
+    var sn=el("div","muted","");sn.id="finSplitNote";sn.style.cssText="color:var(--ink);font-size:12.5px;margin:-6px 2px 10px";split.appendChild(sn);
     finX.appendChild(split);
     var fr2=el("div","row2 keep");
     fr2.appendChild(payDate("Checkout payment date",d.finTxnDate,function(v){d.finTxnDate=v;}));
@@ -4147,7 +4147,7 @@ function utrList(v){return String(v||"").split(/[\s,;]+/).filter(function(x){ret
 function advOn(d){return (+d.advance||0)>0;}
 function advUpi(d){return advOn(d)&&d.advMode!=="Cash";} // a cash advance has no payment date or UTR
 function finOn(d){var m=String(d.paymentMode||"");return (+d.final||0)>0&&(m.indexOf("UPI")===0||m==="Bank Transfer");}
-function syncPay(){var d=draft;if(!d)return;var ph=function(id,bk){var x=document.querySelector("#"+id+" input[data-bank]");if(x)x.placeholder=bk?"UTR / reference number (12–22 letters and digits)":"12-digit UTR (add a second one if needed)";x&&x.setAttribute("inputmode",bk?"text":"numeric");};ph("advX",d.advMode==="Bank Transfer");ph("finX",d.paymentMode==="Bank Transfer");[["advHint",d.advMode==="Bank Transfer"],["finHint",d.paymentMode==="Bank Transfer"]].forEach(function(h){var n=document.getElementById(h[0]);if(n)n.textContent=h[1]?"Bank transfer: reference number is optional for now (if you enter one, 12–22 letters and digits)":n.getAttribute("data-orig");});var a=document.getElementById("advX"),f=document.getElementById("finX"),m=document.getElementById("advModeF");if(a)a.style.display=advUpi(d)?"":"none";if(m)m.style.visibility=advOn(d)?"":"hidden";if(f)f.style.display=finOn(d)?"":"none";var sp=document.getElementById("finSplit");if(sp){var isS=d.paymentMode==="UPI+Cash"&&(+d.final||0)>0;sp.style.display=isS?"":"none";if(isS){var up=+d.finUpi||0,fn=+d.final||0,ci=document.getElementById("finCashAmt"),nt=document.getElementById("finSplitNote");if(ci)ci.value=(up>0&&up<fn)?String(Math.round((fn-up)*100)/100):"";if(nt){nt.style.color=(up>=fn&&up>0)?"var(--s-booked)":"";nt.textContent=up<=0?(d.finSplitLegacy?"Earlier booking — the split is optional until you change the amount.":"Enter the amount paid by UPI. The rest is cash."):(up>=fn?"UPI must be less than the checkout amount. If all of it was UPI, choose UPI.":INR(up)+" UPI + "+INR(fn-up)+" cash = "+INR(fn));}}}}
+function syncPay(){var d=draft;if(!d)return;var ph=function(id,bk){var x=document.querySelector("#"+id+" input[data-bank]");if(x)x.placeholder=bk?"UTR / reference number (12–22 letters and digits)":"12-digit UTR (add a second one if needed)";x&&x.setAttribute("inputmode",bk?"text":"numeric");};ph("advX",d.advMode==="Bank Transfer");ph("finX",d.paymentMode==="Bank Transfer");[["advHint",d.advMode==="Bank Transfer"],["finHint",d.paymentMode==="Bank Transfer"]].forEach(function(h){var n=document.getElementById(h[0]);if(n)n.textContent=h[1]?"Bank transfer: reference number is optional for now (if you enter one, 12–22 letters and digits)":n.getAttribute("data-orig");});var a=document.getElementById("advX"),f=document.getElementById("finX"),m=document.getElementById("advModeF");if(a)a.style.display=advUpi(d)?"":"none";if(m)m.style.visibility=advOn(d)?"":"hidden";if(f)f.style.display=finOn(d)?"":"none";var sp=document.getElementById("finSplit");if(sp){var isS=d.paymentMode==="UPI+Cash"&&(+d.final||0)>0;sp.style.display=isS?"":"none";if(isS){var up=+d.finUpi||0,fn=+d.final||0,ci=document.getElementById("finCashAmt"),nt=document.getElementById("finSplitNote");if(ci)ci.value=(up>0&&up<fn)?String(Math.round((fn-up)*100)/100):"";if(nt){nt.style.color=(up>=fn&&up>0)?"var(--s-booked)":"var(--ink)";nt.textContent=up<=0?(d.finSplitLegacy?"Earlier booking — the split is optional until you change the amount.":"Enter the amount paid by UPI. The rest is cash."):(up>=fn?"UPI must be less than the checkout amount. If all of it was UPI, choose UPI.":INR(up)+" UPI + "+INR(fn-up)+" cash = "+INR(fn));}}}}
 function splitErr(d){ // UPI+Cash at checkout: how much was paid by UPI (the rest is cash)
   if(d.paymentMode!=="UPI+Cash"||!((+d.final||0)>0))return null;
   var up=+d.finUpi||0,fn=+d.final||0;
