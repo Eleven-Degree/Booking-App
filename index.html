@@ -589,7 +589,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-21-h"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-23-a"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -2944,8 +2944,8 @@ function openForm(key,presetDate){
   var b=key?bookings.find(function(x){return x.checkIn===key;}):null;
   if(ROLE==="staff"&&!b)return; // staff cannot create bookings
   if(!b&&!canEdit())return; // view-only partners cannot create bookings
-  if(b){editingOrig={checkIn:b.checkIn,checkOut:b.checkOut};draft={checkIn:b.checkIn,checkOut:b.checkOut,guestName:b.guestName||"",contact:b.contact||"",source:b.source||"Direct Booking",status:b.status||"Booked",tariff:b.tariff||0,extraItems:(b.extraItems||[]).map(function(it){return{name:it.name,qty:it.qty,price:it.price,sheet:it.sheet};}),collectNow:b.collect||0,specialRequests:b.specialRequests||"",advance:b.advance||0,final:b.final||0,paymentMode:b.paymentMode||"",advMode:b.advMode||(b.advUtr?"UPI":((+b.advance||0)>0?"":"UPI")),advTxnDate:b.advTxnDate||"",advUtr:b.advUtr||"",advAcct:b.advAcct||"",finAcct:b.finAcct||"",advLegacy:(+b.advance||0)>0&&!b.advUtr&&!b.advMode,advLock:!!b.advUtr,finLock:!!b.finUtr,finTxnDate:b.finTxnDate||"",finUtr:b.finUtr||"",checkedIn:b.checkedIn||"",checkedOut:b.checkedOut||"",idLink:b.idLink||"",reason:b.reason||"",confirmationNo:b.confirmationNo||"",comp:isComp(b),adults:b.adults==null?2:Math.min(2,Math.max(1,+b.adults||2)),kidsU8:b.kidsU8||0,gSet:b.adults!=null};}
-  else{var ci=presetDate||today;draft={checkIn:ci,checkOut:addDays(ci,1),guestName:"",contact:"",source:"Direct Booking",status:"Booked",tariff:0,extraItems:[],specialRequests:"",advance:0,final:0,paymentMode:"",advMode:"UPI",advTxnDate:"",advUtr:"",advAcct:"",finAcct:"",finTxnDate:"",finUtr:"",checkedIn:"",idLink:"",reason:"",confirmationNo:"",comp:false,adults:2,kidsU8:0,gSet:true};}
+  if(b){editingOrig={checkIn:b.checkIn,checkOut:b.checkOut};draft={checkIn:b.checkIn,checkOut:b.checkOut,guestName:b.guestName||"",contact:b.contact||"",source:b.source||"Direct Booking",status:b.status||"Booked",tariff:b.tariff||0,extraItems:(b.extraItems||[]).map(function(it){return{name:it.name,qty:it.qty,price:it.price,sheet:it.sheet};}),collectNow:b.collect||0,specialRequests:b.specialRequests||"",advance:b.advance||0,final:b.final||0,paymentMode:b.paymentMode||"",advMode:b.advMode||(b.advUtr?"UPI":((+b.advance||0)>0?"":"UPI")),advTxnDate:b.advTxnDate||"",advUtr:b.advUtr||"",advAcct:b.advAcct||"",finAcct:b.finAcct||"",advLegacy:(+b.advance||0)>0&&!b.advUtr&&!b.advMode,advLock:!!b.advUtr,finLock:!!b.finUtr,finTxnDate:b.finTxnDate||"",finUtr:b.finUtr||"",finUpi:+b.finUpi||0,finOrig:+b.final||0,finSplitLegacy:b.paymentMode==="UPI+Cash"&&(+b.final||0)>0&&!(+b.finUpi>0),checkedIn:b.checkedIn||"",checkedOut:b.checkedOut||"",idLink:b.idLink||"",reason:b.reason||"",confirmationNo:b.confirmationNo||"",comp:isComp(b),adults:b.adults==null?2:Math.min(2,Math.max(1,+b.adults||2)),kidsU8:b.kidsU8||0,gSet:b.adults!=null};}
+  else{var ci=presetDate||today;draft={checkIn:ci,checkOut:addDays(ci,1),guestName:"",contact:"",source:"Direct Booking",status:"Booked",tariff:0,extraItems:[],specialRequests:"",advance:0,final:0,paymentMode:"",finUpi:0,advMode:"UPI",advTxnDate:"",advUtr:"",advAcct:"",finAcct:"",finTxnDate:"",finUtr:"",checkedIn:"",idLink:"",reason:"",confirmationNo:"",comp:false,adults:2,kidsU8:0,gSet:true};}
   renderForm();document.getElementById("scrim").hidden=false;
 }
 /* ---------- Quick Guides: short how-to cards for Office and the managing partners (text only) ---------- */
@@ -3265,7 +3265,7 @@ function shotFill(d,c){
   var amt=+c.amount||0,u=String(c.utr||"").replace(/\D/g,"").slice(0,12),adv=c.slot==="adv",had=adv?((+d.advance||0)>0||d.advUtr):((+d.final||0)>0||d.finUtr),add=had&&c.how==="add";
   var oldMode=adv?d.advMode:d.paymentMode,mode=add&&(oldMode==="Cash"||oldMode==="UPI+Cash")?"UPI+Cash":(add&&oldMode==="Bank Transfer"?"Bank Transfer":"UPI");
   if(adv){d.advance=add?(+d.advance||0)+amt:amt;d.advUtr=add?shotJoinUtr(d.advUtr,u):u;d.advTxnDate=(add&&d.advTxnDate)?d.advTxnDate:(c.date||"");d.advMode=mode;}
-  else{d.final=add?(+d.final||0)+amt:amt;d.finUtr=add?shotJoinUtr(d.finUtr,u):u;d.finTxnDate=(add&&d.finTxnDate)?d.finTxnDate:(c.date||"");d.paymentMode=mode;}
+  else{d.finUpi=mode==="UPI+Cash"?((oldMode==="UPI+Cash"?(+d.finUpi||0):0)+amt):0;d.final=add?(+d.final||0)+amt:amt;d.finUtr=add?shotJoinUtr(d.finUtr,u):u;d.finTxnDate=(add&&d.finTxnDate)?d.finTxnDate:(c.date||"");d.paymentMode=mode;}
   if(c.acct&&canAcc()){var ak=adv?"advAcct":"finAcct";if(!add||!d[ak])d[ak]=c.acct;}
   shotNote="Filled from the screenshot: "+(adv?"Advance":"At checkout")+" "+INR(amt)+(c.date?" · "+shotD(c.date):"")+(u?" · UTR "+u:"")+". Check it, then tap Save.";
 }
@@ -3833,9 +3833,17 @@ function renderForm(){
     cr.appendChild(selectField("Payment mode",PAYMODES.map(function(p){return p||"—";}),d.paymentMode||"—",function(v){d.paymentMode=v==="—"?"":v;syncPay();}));
     s.appendChild(cr);
     var finX=el("div");finX.id="finX";
+    var split=el("div");split.id="finSplit";split.style.cssText="background:var(--chip,#eef2ea);border-radius:12px;padding:10px 12px 2px;margin:0 0 12px";
+    var sh1=el("div","muted","Split payment");sh1.style.cssText="font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;margin:0 0 8px";split.appendChild(sh1);
+    var sr=el("div","row2 keep");
+    sr.appendChild(inputField("Paid by UPI ₹","number",d.finUpi||"",function(v){d.finUpi=+v||0;syncPay();},"0"));
+    var cashF=inputField("Paid by cash ₹","number","",function(){},"0");var cashI=cashF.querySelector("input");cashI.id="finCashAmt";cashI.readOnly=true;cashI.tabIndex=-1;cashI.style.opacity=".75";sr.appendChild(cashF);
+    split.appendChild(sr);
+    var sn=el("div","muted","");sn.id="finSplitNote";sn.style.cssText="font-size:12.5px;margin:-6px 2px 10px";split.appendChild(sn);
+    finX.appendChild(split);
     var fr2=el("div","row2 keep");
     fr2.appendChild(payDate("Checkout payment date",d.finTxnDate,function(v){d.finTxnDate=v;}));
-    finX.appendChild(fr2);finX.appendChild(utrField("Checkout UTR number(s)",d.finUtr,function(v){d.finUtr=v;},function(){return d.paymentMode==="Bank Transfer";}));if(canAcc())finX.appendChild(accField(d,"finAcct",renderForm));finX.insertBefore(utrHintId("finHint",UTR_REQ?"UTR number is mandatory":"Enter UTR number if available"),finX.firstChild);s.appendChild(finX);
+    finX.appendChild(fr2);finX.appendChild(utrField("Checkout UTR number(s)",d.finUtr,function(v){d.finUtr=v;},function(){return d.paymentMode==="Bank Transfer";}));if(canAcc())finX.appendChild(accField(d,"finAcct",renderForm));finX.insertBefore(utrHintId("finHint",UTR_REQ?"UTR number is mandatory":"Enter UTR number if available"),finX.firstChild);finX.insertBefore(split,finX.firstChild);s.appendChild(finX);
     syncPay();
     }
     s.appendChild(requestField(d));
@@ -4084,7 +4092,15 @@ function utrList(v){return String(v||"").split(/[\s,;]+/).filter(function(x){ret
 function advOn(d){return (+d.advance||0)>0;}
 function advUpi(d){return advOn(d)&&d.advMode!=="Cash";} // a cash advance has no payment date or UTR
 function finOn(d){var m=String(d.paymentMode||"");return (+d.final||0)>0&&(m.indexOf("UPI")===0||m==="Bank Transfer");}
-function syncPay(){var d=draft;if(!d)return;var ph=function(id,bk){var x=document.querySelector("#"+id+" input[data-bank]");if(x)x.placeholder=bk?"UTR / reference number (12–22 letters and digits)":"12-digit UTR (add a second one if needed)";x&&x.setAttribute("inputmode",bk?"text":"numeric");};ph("advX",d.advMode==="Bank Transfer");ph("finX",d.paymentMode==="Bank Transfer");[["advHint",d.advMode==="Bank Transfer"],["finHint",d.paymentMode==="Bank Transfer"]].forEach(function(h){var n=document.getElementById(h[0]);if(n)n.textContent=h[1]?"Bank transfer: reference number is optional for now (if you enter one, 12–22 letters and digits)":n.getAttribute("data-orig");});var a=document.getElementById("advX"),f=document.getElementById("finX"),m=document.getElementById("advModeF");if(a)a.style.display=advUpi(d)?"":"none";if(m)m.style.visibility=advOn(d)?"":"hidden";if(f)f.style.display=finOn(d)?"":"none";}
+function syncPay(){var d=draft;if(!d)return;var ph=function(id,bk){var x=document.querySelector("#"+id+" input[data-bank]");if(x)x.placeholder=bk?"UTR / reference number (12–22 letters and digits)":"12-digit UTR (add a second one if needed)";x&&x.setAttribute("inputmode",bk?"text":"numeric");};ph("advX",d.advMode==="Bank Transfer");ph("finX",d.paymentMode==="Bank Transfer");[["advHint",d.advMode==="Bank Transfer"],["finHint",d.paymentMode==="Bank Transfer"]].forEach(function(h){var n=document.getElementById(h[0]);if(n)n.textContent=h[1]?"Bank transfer: reference number is optional for now (if you enter one, 12–22 letters and digits)":n.getAttribute("data-orig");});var a=document.getElementById("advX"),f=document.getElementById("finX"),m=document.getElementById("advModeF");if(a)a.style.display=advUpi(d)?"":"none";if(m)m.style.visibility=advOn(d)?"":"hidden";if(f)f.style.display=finOn(d)?"":"none";var sp=document.getElementById("finSplit");if(sp){var isS=d.paymentMode==="UPI+Cash"&&(+d.final||0)>0;sp.style.display=isS?"":"none";if(isS){var up=+d.finUpi||0,fn=+d.final||0,ci=document.getElementById("finCashAmt"),nt=document.getElementById("finSplitNote");if(ci)ci.value=(up>0&&up<fn)?String(Math.round((fn-up)*100)/100):"";if(nt){nt.style.color=(up>=fn&&up>0)?"var(--s-booked)":"";nt.textContent=up<=0?(d.finSplitLegacy?"Earlier booking — the split is optional until you change the amount.":"Enter the amount paid by UPI. The rest is cash."):(up>=fn?"UPI must be less than the checkout amount. If all of it was UPI, choose UPI.":INR(up)+" UPI + "+INR(fn-up)+" cash = "+INR(fn));}}}}
+function splitErr(d){ // UPI+Cash at checkout: how much was paid by UPI (the rest is cash)
+  if(d.paymentMode!=="UPI+Cash"||!((+d.final||0)>0))return null;
+  var up=+d.finUpi||0,fn=+d.final||0;
+  if(d.finSplitLegacy&&!up&&fn===(+d.finOrig||0))return null; // earlier booking with no split on file: left as it is until the amount changes
+  if(!(up>0))return ["Paid by UPI","Enter how much of the checkout payment was paid by UPI (the rest is cash)."];
+  if(up>=fn)return ["Paid by UPI","The UPI amount must be less than the checkout amount. If all of it was paid by UPI, choose UPI."];
+  return null;
+}
 function payErr(d){
   if(d.status==="Blocked"||(d.status==="In-House Booking"&&d.comp))return null;
   var one=function(lbl,on,req,dt,u,name,bank){if(!on)return null;
@@ -4097,7 +4113,7 @@ function payErr(d){
   var legacy=!!d.advLegacy; // earlier booking made before UTRs existed: advance details may stay blank
   if(advOn(d)&&!d.advMode&&!legacy)return ["Advance payment mode","Choose how the advance was paid."];
   if(advOn(d)&&d.advLock&&d.advMode==="Cash")return ["Advance payment mode","This advance already has a UTR number saved, so it can't be changed to Cash."];
-  return one("Advance",advUpi(d),UTR_REQ&&!legacy,d.advTxnDate,d.advUtr,"advance",d.advMode==="Bank Transfer")||one("Checkout",finOn(d),UTR_REQ,d.finTxnDate,d.finUtr,"checkout",d.paymentMode==="Bank Transfer");
+  return one("Advance",advUpi(d),UTR_REQ&&!legacy,d.advTxnDate,d.advUtr,"advance",d.advMode==="Bank Transfer")||splitErr(d)||one("Checkout",finOn(d),UTR_REQ,d.finTxnDate,d.finUtr,"checkout",d.paymentMode==="Bank Transfer");
 }
 function dupConfirm(msg,onYes){
   var ov=el("div");ov.style.cssText="position:fixed;inset:0;background:rgba(20,26,20,.55);z-index:120;display:grid;place-items:center;padding:20px";
@@ -4123,7 +4139,7 @@ function onSave(dupOk){
   if(saving)return;saving=true;
   var btn=document.getElementById("saveBtn");if(btn){btn.disabled=true;btn.textContent="Saving…";}
   var compNow=d.status==="In-House Booking"&&!!d.comp;
-  var payload={tentativeId:d.tentativeId||"",requestId:d.requestId||"",orig:editingOrig,checkIn:d.checkIn,checkOut:d.checkOut,guestName:d.status==="Blocked"?"":nameCase(d.guestName),contact:d.status==="Blocked"?"":normContact(d.contact),source:d.status==="Booked"?((d.source||"").trim()):"",status:d.status,tariff:(d.status==="Blocked"||compNow)?0:(+d.tariff||0),extraItems:d.status==="Blocked"?[]:(compNow?cleanItems((d.extraItems||[]).filter(isGItem).map(function(it){return {name:it.name,qty:it.qty,price:0};})):cleanItems(d.extraItems)),adults:d.status==="Blocked"||!d.gSet?null:(+d.adults||0),kidsU8:d.status==="Blocked"?0:(+d.kidsU8||0),specialRequests:d.status==="Blocked"?"":(d.specialRequests||"").trim(),advance:(d.status==="Blocked"||compNow)?0:(+d.advance||0),final:(d.status==="Blocked"||compNow)?0:(+d.final||0),paymentMode:(d.status==="Blocked"||compNow)?"":d.paymentMode,advMode:(d.status==="Blocked"||compNow||!(+d.advance>0))?"":(d.advMode||""),advTxnDate:d.advTxnDate||"",advUtr:d.advUtr||"",finTxnDate:d.finTxnDate||"",finUtr:d.finUtr||"",dupOk:dupOk===true,checkedIn:d.status==="Blocked"?"":(d.checkedIn||""),idLink:d.status==="Blocked"?"":(d.idLink||""),reason:d.status==="Blocked"?(d.reason||"").trim():""};
+  var payload={tentativeId:d.tentativeId||"",requestId:d.requestId||"",orig:editingOrig,checkIn:d.checkIn,checkOut:d.checkOut,guestName:d.status==="Blocked"?"":nameCase(d.guestName),contact:d.status==="Blocked"?"":normContact(d.contact),source:d.status==="Booked"?((d.source||"").trim()):"",status:d.status,tariff:(d.status==="Blocked"||compNow)?0:(+d.tariff||0),extraItems:d.status==="Blocked"?[]:(compNow?cleanItems((d.extraItems||[]).filter(isGItem).map(function(it){return {name:it.name,qty:it.qty,price:0};})):cleanItems(d.extraItems)),adults:d.status==="Blocked"||!d.gSet?null:(+d.adults||0),kidsU8:d.status==="Blocked"?0:(+d.kidsU8||0),specialRequests:d.status==="Blocked"?"":(d.specialRequests||"").trim(),advance:(d.status==="Blocked"||compNow)?0:(+d.advance||0),final:(d.status==="Blocked"||compNow)?0:(+d.final||0),paymentMode:(d.status==="Blocked"||compNow)?"":d.paymentMode,advMode:(d.status==="Blocked"||compNow||!(+d.advance>0))?"":(d.advMode||""),advTxnDate:d.advTxnDate||"",advUtr:d.advUtr||"",finTxnDate:d.finTxnDate||"",finUtr:d.finUtr||"",finUpi:(!compNow&&d.status!=="Blocked"&&d.paymentMode==="UPI+Cash")?(+d.finUpi||0):0,dupOk:dupOk===true,checkedIn:d.status==="Blocked"?"":(d.checkedIn||""),idLink:d.status==="Blocked"?"":(d.idLink||""),reason:d.status==="Blocked"?(d.reason||"").trim():""};
   if(canAcc()&&d.status!=="Blocked"){payload.advAcct=String(d.advAcct||"").trim();payload.finAcct=String(d.finAcct||"").trim();}
   var origKeep=editingOrig;google.script.run.withSuccessHandler(function(res){saving=false;if(res&&res.ok){try{optimisticSave(payload,origKeep);}catch(e){}closeSheet();toast("Saved to sheet");load();}else{if(btn){btn.disabled=false;btn.textContent=editingKey?"Save changes":"Create booking";}var err=(res&&res.error)||"Could not save.";if(res&&res.dup){dupConfirm(err,function(){onSave(true);});return;}if(/clash/i.test(err))popup("Dates already booked",err);else showErr(err);}}).withFailureHandler(function(e){saving=false;if(btn){btn.disabled=false;btn.textContent="Create booking";}showErr("Could not save — check your connection and try again.");}).saveBooking(payload,AUTH);
 }
@@ -4136,7 +4152,7 @@ function optimisticSave(p,orig){
     checkIn:p.checkIn,checkOut:p.checkOut,status:p.status,guestName:p.guestName,contact:p.contact,
     source:p.source||(p.status==="Blocked"?"":"Direct Booking"),tariff:p.tariff,extras:ex,extraItems:items,
     advance:p.advance,final:p.final,paymentMode:p.paymentMode,advMode:p.advMode,advTxnDate:p.advTxnDate,advUtr:p.advUtr,advAcct:p.advAcct!==undefined?p.advAcct:(old?old.advAcct:""),finAcct:p.finAcct!==undefined?p.finAcct:(old?old.finAcct:""),
-    finTxnDate:p.finTxnDate,finUtr:p.finUtr,checkedIn:p.checkedIn,idLink:p.idLink,reason:p.reason,specialRequests:p.specialRequests,
+    finTxnDate:p.finTxnDate,finUtr:p.finUtr,finUpi:p.finUpi,checkedIn:p.checkedIn,idLink:p.idLink,reason:p.reason,specialRequests:p.specialRequests,
     adults:p.adults,kidsU8:p.kidsU8});
   if(p.requestId){requests.forEach(function(r){if(r.id===p.requestId)r.status="Confirmed";});updateReqBadges();}
   bookings=bookings.filter(function(b){return b!==old;});
