@@ -3347,6 +3347,20 @@ function widgetCheck(kind,ci){
     if(isIn)quickCheckIn(b,dummy);else quickCheckOut(b,dummy);
   },isIn?"Check in":"Check out",false);
 }
+/* The widget needs the access code itself (the saved sign-in is only a short session token), so it is typed here once and checked by the app. */
+function askWidgetCode(){
+  var ov=el("div");ov.style.cssText="position:fixed;inset:0;background:rgba(20,26,20,.55);z-index:120;display:grid;place-items:center;padding:20px";
+  var card=el("div");card.style.cssText="background:var(--surface);border:1px solid var(--line);border-radius:16px;max-width:360px;width:100%;padding:22px;box-shadow:0 10px 40px var(--shadow)";
+  var m=el("div","","Type your access code to link the home-screen widget.\nIt stays on this phone only.");m.style.cssText="font-size:14px;line-height:1.5;margin-bottom:12px;white-space:pre-line;text-align:center";card.appendChild(m);
+  var inp=el("input");inp.type="password";inp.autocomplete="off";inp.autocapitalize="off";inp.spellcheck=false;inp.placeholder="Access code";inp.style.cssText="width:100%;margin-bottom:14px";card.appendChild(inp);
+  var bar=el("div");bar.style.cssText="display:flex;gap:10px";
+  var no=el("button","btn","Cancel");no.style.flex="1";no.onclick=function(){ov.remove();};
+  var yes=el("button","btn primary","Link widget");yes.style.flex="1";
+  function go(){var c=inp.value.trim();if(!c)return;ov.remove();var ok=false;try{ok=AndroidBridge.widgetEnable(c);}catch(e){}
+    toast(ok?"Checking your code…":"Couldn't turn the widget on.",4000);}
+  yes.onclick=go;inp.onkeydown=function(e){if(e.key==="Enter")go();};
+  bar.appendChild(no);bar.appendChild(yes);card.appendChild(bar);ov.appendChild(card);document.body.appendChild(ov);setTimeout(function(){try{inp.focus();}catch(e){}},50);
+}
 /* Android app only: is the home-screen widget on, and is private mode on? null in a browser or on iPhone. */
 function widgetState(){
   try{if(window.AndroidBridge&&typeof AndroidBridge.widgetState==="function"&&ROLE){var o=JSON.parse(AndroidBridge.widgetState());return {on:!!o.on,priv:!!o.priv};}}catch(e){}
@@ -3711,12 +3725,9 @@ function toggleMenu(){
   item("◐","Day / Night: "+themeLabel(),toggleTheme);
   var wst=widgetState();
   if(wst){
-    item("🧩","Home-screen widget: "+(wst.on?"On":"Off"),function(){
-      closeMenu();
-      if(wst.on){try{AndroidBridge.widgetDisable();}catch(e){}toast("Widget is off. You can remove it from your home screen.",4500);}
-      else{var ok=false;try{ok=AndroidBridge.widgetEnable(AUTH);}catch(e){}toast(ok?"Widget is on. Long-press your home screen, tap Widgets and add Eleven Degree.":"Couldn't turn the widget on.",6000);}
-    });
-    if(wst.on)item("🙈","Widget private mode: "+(wst.priv?"On":"Off"),function(){
+    /* The widget links itself when you sign in. This line shows only if it is not linked yet (for example after a fingerprint sign-in). */
+    if(!wst.on)item("🧩","Link home-screen widget",function(){closeMenu();askWidgetCode();});
+    item("🙈","Widget private mode: "+(wst.priv?"On":"Off"),function(){
       closeMenu();try{AndroidBridge.widgetPrivate(!wst.priv);}catch(e){}
       toast(!wst.priv?"Private: widget shows initials and hides amounts.":"Private mode off.",4500);
     });
