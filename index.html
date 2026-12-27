@@ -626,7 +626,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-23-d"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-26-a"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -1988,7 +1988,7 @@ function idLabel(b){var n=+b.idCount||0;return (n>0?(n+" ID"+(n===1?"":"s")):"ID
 // a guest arriving today with no ID, after 4 PM: Office and Staff are reminded on the Today page
 function idDue(b){return (ROLE==="staff"||ROLE==="office")&&b.checkIn===today&&!b.idLink&&b.status!=="Blocked"&&b.status!=="Available"&&istNowMin()>=16*60;}
 function staffCard(b,row){
-  var w=el("div","scard");
+  var w=el("div","scard");w.setAttribute("data-ci",b.checkIn);
   row.style.cssText="border:0;border-radius:12px 12px 0 0;background:transparent";
   w.appendChild(row);if(row.classList.contains("overdue"))w.classList.add("od");
   var ex=(b.extraItems||[]).filter(function(it){return !isGItem(it)&&(+it.qty||0)>0;}).map(function(it){return it.name+((+it.qty)>1?" ×"+(+it.qty):"");});
@@ -3362,6 +3362,9 @@ function askWidgetCode(){
   bar.appendChild(no);bar.appendChild(yes);card.appendChild(bar);ov.appendChild(card);document.body.appendChild(ov);setTimeout(function(){try{inp.focus();}catch(e){}},50);
 }
 /* Android app only: is the home-screen widget on, and is private mode on? null in a browser or on iPhone. */
+function reminderState(){
+  try{if(window.AndroidBridge&&typeof AndroidBridge.reminderState==="function"&&ROLE){var o=JSON.parse(AndroidBridge.reminderState());return {show:!!o.show,on:!!o.on};}}catch(e){}
+  return null;}
 function widgetState(){
   try{if(window.AndroidBridge&&typeof AndroidBridge.widgetState==="function"&&ROLE){var o=JSON.parse(AndroidBridge.widgetState());return {on:!!o.on,priv:!!o.priv};}}catch(e){}
   return null;}
@@ -3372,6 +3375,11 @@ function edGoTry(){
   try{closeMenu();}catch(e){}
   if(sheetOpen()){try{closeSheet();}catch(e){}}
   if(g.k==="today"){setView("dash");return;}
+  /* Staff widget "Upload Guest ID": opens Today at that guest's card and highlights it; the person taps "Add ID" there (a file picker needs a real tap). */
+  if(g.k==="uploadid"){setView("dash");var uci=g.ci;
+    setTimeout(function(){var c=/^\d{4}-\d{2}-\d{2}$/.test(uci)&&document.querySelector('#dash .scard[data-ci="'+uci+'"]');
+      if(c){try{c.scrollIntoView({behavior:"smooth",block:"center"});}catch(e){}c.style.boxShadow="0 0 0 3px #88C037";setTimeout(function(){c.style.boxShadow="";},4000);toast("Tap Add ID on this guest.",4500);}},400);
+    return;}
   /* Home-screen widget buttons. They only open the right screen; nothing changes until the person confirms here. */
   if(g.k==="new"){if(ROLE==="office"||(ROLE==="full"&&canEdit())){openForm(null);}else{setView("dash");}return;}
   if(g.k==="calendar"||g.k==="requests"){if(g.k==="requests"&&ROLE==="full"){listMode="req";setView("list");}else{setView("cal");}return;}
@@ -3727,6 +3735,11 @@ function toggleMenu(){
   if(wst){
     /* The widget links itself when you sign in. This line shows only if it is not linked yet (for example after a fingerprint sign-in). */
     if(!wst.on)item("🧩","Link home-screen widget",function(){closeMenu();askWidgetCode();});
+    var rst=reminderState();
+    if(rst&&rst.show)item("🔔","Reminders (check-in, check-out, ID): "+(rst.on?"On":"Off"),function(){
+      closeMenu();try{AndroidBridge.reminderSet(!rst.on);}catch(e){}
+      toast(!rst.on?"Reminders are on.":"Reminders are off.",4000);
+    });
     item("🙈","Widget private mode: "+(wst.priv?"On":"Off"),function(){
       closeMenu();try{AndroidBridge.widgetPrivate(!wst.priv);}catch(e){}
       toast(!wst.priv?"Private: widget shows initials and hides amounts.":"Private mode off.",4500);
