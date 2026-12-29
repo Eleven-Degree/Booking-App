@@ -632,7 +632,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-29-a"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-29-b"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -777,7 +777,10 @@ var lastLoad=Date.now(), REFRESH_MS=15*60000; // quiet background refresh every 
 function autoRefresh(minAge){try{if(!ready||document.hidden||saving||tentBusy||navigator.onLine===false)return;var sc=document.getElementById("scrim");if(sc&&!sc.hidden)return;var lg=document.getElementById("loading");if(lg&&!lg.hidden)return;if(Date.now()-lastLoad<minAge)return;load();}catch(e){}}
 document.addEventListener("visibilitychange",function(){if(!document.hidden)autoRefresh(120000);});
 setInterval(function(){autoRefresh(REFRESH_MS);},60000);
-setInterval(function(){if(ready&&!document.hidden&&canReq()&&!saving)loadRequests();},120000);
+/* Website enquiries: fetched with the normal 15-minute refresh, when the app comes back to the front, and when the Requests list is opened (no longer every 2 minutes). */
+function reqSoon(minAge){try{if(ready&&!document.hidden&&canReq()&&!saving&&Date.now()-lastReq>=minAge)loadRequests();}catch(e){}}
+setInterval(function(){reqSoon(REFRESH_MS-30000);},60000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden)reqSoon(120000);});
 function themeBar(green){ // phone status bar colour: green while the welcome screen shows, the page colour afterwards
   try{var m=document.querySelector('meta[name="theme-color"]');if(!m){m=document.createElement("meta");m.name="theme-color";document.head.appendChild(m);}
     if(green){if(!m.getAttribute("data-orig"))m.setAttribute("data-orig",m.content||"");m.content="#142719";}
@@ -2538,8 +2541,9 @@ function expShareBody(ym){
    Status is a label (New / Contacted / Follow-up / Awaiting payment / Declined). Confirm booking opens the normal New booking form with
    the guest filled in; saving that booking marks the request Confirmed. */
 var REQ_STATUSES=["New","Contacted","Follow-up","Awaiting payment"];
+var lastReq=0;
 function loadRequests(){
-  if(!canReq()||!AUTH)return;
+  if(!canReq()||!AUTH)return;lastReq=Date.now();
   try{google.script.run.withSuccessHandler(function(r){
     if(r&&r.ok){requests=r.requests||[];unreadEnq=r.unread||[];reqLoaded=true;updateReqBadges();if(ready&&view==="list"&&listMode==="req"&&!sheetOpen())renderList();else if(ready&&view==="dash"&&!sheetOpen())renderDash();}
   }).withFailureHandler(function(){}).getRequests(AUTH);}catch(e){}
@@ -2816,7 +2820,7 @@ function renderList(){
   var head=el("div","vhead");head.appendChild(el("h2","","Bookings"));head.appendChild(el("div","muted",listMode==="tent"?tentative.length+" open":(listMode==="req"?(openReqs().length+unreadEnq.length)+" open":bookings.length+" total")));root.appendChild(head);
   if(canManage()){
     var tg=el("div","seg");tg.style.margin="0 0 12px";
-    [["bk","Bookings"],["tent","Tentative"+(tentative.length?" · "+tentative.length:"")],["req","Requests"+((openReqs().length+unreadEnq.length)?" · "+(openReqs().length+unreadEnq.length):"")]].filter(function(o){return o[0]!=="req"||canReq();}).forEach(function(o){var bt=el("button",null,o[1]);bt.type="button";bt.setAttribute("aria-pressed",listMode===o[0]?"true":"false");bt.onclick=function(){listMode=o[0];renderList();};tg.appendChild(bt);});
+    [["bk","Bookings"],["tent","Tentative"+(tentative.length?" · "+tentative.length:"")],["req","Requests"+((openReqs().length+unreadEnq.length)?" · "+(openReqs().length+unreadEnq.length):"")]].filter(function(o){return o[0]!=="req"||canReq();}).forEach(function(o){var bt=el("button",null,o[1]);bt.type="button";bt.setAttribute("aria-pressed",listMode===o[0]?"true":"false");bt.onclick=function(){listMode=o[0];renderList();if(o[0]==="req")reqSoon(120000);};tg.appendChild(bt);});
     root.appendChild(tg);
     if(listMode==="tent"){renderTentList(root);return;}
     if(listMode==="req"){renderReqList(root);return;}
@@ -3001,7 +3005,7 @@ function guideText(g){var n=0;return g.ic+" *"+g.t+"*\n"+g.steps.map(function(x)
 function guideGo(g){
   closeSheet();
   if(g.go==="new"){openForm(null);return;}
-  if(g.go==="req"){listMode="req";setView("list");return;}
+  if(g.go==="req"){listMode="req";setView("list");reqSoon(60000);return;}
   setView(g.go);
 }
 function openGuides(){
@@ -3375,7 +3379,7 @@ function edGoTry(){
     return;}
   /* Home-screen widget buttons. They only open the right screen; nothing changes until the person confirms here. */
   if(g.k==="new"){if(ROLE==="office"||(ROLE==="full"&&canEdit())){openForm(null);}else{setView("dash");}return;}
-  if(g.k==="calendar"||g.k==="requests"){if(g.k==="requests"&&ROLE==="full"){listMode="req";setView("list");}else{setView("cal");}return;}
+  if(g.k==="calendar"||g.k==="requests"){if(g.k==="requests"&&ROLE==="full"){listMode="req";setView("list");reqSoon(60000);}else{setView("cal");}return;}
   if((g.k==="checkin"||g.k==="checkout")){widgetCheck(g.k,g.ci);return;}
   if(g.k==="settle"){var sb=/^\d{4}-\d{2}-\d{2}$/.test(g.ci)&&bookings.find(function(x){return x.checkIn===g.ci;});if(sb&&ROLE!=="staff"){openForm(sb.checkIn);toast("Add the payment here and save.",4500);}else{setView("dash");}return;}
   if(g.k==="booking"&&/^\d{4}-\d{2}-\d{2}$/.test(g.ci)){
