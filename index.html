@@ -632,7 +632,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-29-e"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-30-a"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 /* OFFLINE: when the server can't be reached the last saved copy is shown. Up to 3 days old (it used to be today only), always with the day and time it was saved.
@@ -1615,6 +1615,41 @@ function staffRange(a,b){var x=parseYMD(a),y=parseYMD(b),mo=MONTHS[y.getUTCMonth
 function staffRow(l,v,col,bold,note){var r=el("div");r.style.cssText="display:flex;justify-content:space-between;gap:12px;padding:6px 0;"+(bold?"font-weight:700;border-top:1px solid var(--line);margin-top:4px;padding-top:10px":"");
   var a=el("div",(bold?"":"muted ")+"tc");a.appendChild(document.createTextNode(l));if(note){var n=el("span","faint");n.style.cssText="font-size:11.5px;margin-left:6px";n.textContent=note;a.appendChild(n);}
   var z=el("div");z.style.cssText="font-variant-numeric:tabular-nums;white-space:nowrap;flex:0 0 auto"+(col?";color:"+col:"");z.textContent=v;r.appendChild(a);r.appendChild(z);return r;}
+function staffMonthCheck(ym,F){ // "tallied" | "changed" | "none" (same rule as the Month check card)
+  var T=staffTallies[ym];if(!T)return {state:"none",T:null};
+  return {state:(T.adv===F.adv&&T.advN===F.advN&&T.spent===F.spent&&T.spentN===F.spentN)?"tallied":"changed",T:T};
+}
+function openShareStaffTally(ym){openShareImage(staffShareBody(ym),".st-wrap","#faf9f4","Eleven Degree Staff tally - "+MONTHS[+ym.slice(5,7)-1]+" "+ym.slice(0,4));}
+function staffShareBody(ym){
+  var F=staffFig(ym),W=staffWeeks(ym),mc=staffMonthCheck(ym,F),T=mc.T,mon=MONTHS[+ym.slice(5,7)-1],nextName=MONTHS[+shiftMonth(ym,1).slice(5,7)-1];
+  var logo=(document.querySelector(".brand img")||{}).src||"";
+  var stamp=new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+  function money(v){return v<0?"− "+INR(-v):INR(v);}
+  function line(l,v,col,note,bold){return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;'+(bold?'border-top:2px solid #1b2a1f;margin-top:4px;padding-top:10px;font-weight:700;font-size:17px':'border-top:1px solid #eee6d8')+'">'
+    +'<div style="color:'+(bold?'#1b2a1f':'#5d6657')+'">'+esc(l)+(note?' <span style="font-size:11.5px;color:#9aa192;font-weight:400">'+esc(note)+'</span>':'')+'</div>'
+    +'<div style="font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:'+(bold?'700':'600')+(col?';color:'+col:'')+'">'+esc(v)+'</div></div>';}
+  var sum=line("Opening balance",money(F.open),"",ym===STAFF_FROM?"starts "+mon.slice(0,3)+" "+ym.slice(0,4):"carried forward")
+    +line("Advances given to Staff","+ "+INR(F.adv),"#2f7d4f",F.advN+(F.advN===1?" entry":" entries"))
+    +line("Guest expenses spent","− "+INR(F.spent),"#b4472e",F.spentN+(F.spentN===1?" item":" items"))
+    +line(F.hold<0?"We owe Staff":"Staff should be holding",INR(Math.abs(F.hold)),F.hold<0?"#b4472e":"#2f7d4f","",1);
+  var GR="display:grid;grid-template-columns:1fr 84px 84px 24px;gap:6px;align-items:center;";
+  var wk='<div style="'+GR+'font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#9aa192;padding:2px 0 4px"><span>Week</span><span style="text-align:right">Advance</span><span style="text-align:right">Spent</span><span></span></div>'
+    +W.map(function(w){var m=w.state==="verified"?"✓":(w.state==="changed"?"⚠":"○"),mcol=w.state==="verified"?"#2f7d4f":(w.state==="changed"?"#b36b00":"#9aa192");
+      return '<div style="'+GR+'padding:7px 0;border-top:1px solid #eee6d8;font-size:14px;font-variant-numeric:tabular-nums"><span>'+esc(staffRange(w.from,w.to))+'</span><span style="text-align:right">'+(w.adv?INR(w.adv):"—")+'</span><span style="text-align:right">'+(w.spent?INR(w.spent):"—")+'</span><span style="text-align:center;color:'+mcol+'">'+m+'</span></div>';}).join("");
+  var chk,ccol;
+  if(mc.state==="tallied"){ccol="#2f7d4f";chk="✓ Tallied "+esc(T.on)+" by "+esc(T.by)+" · should hold "+INR(T.hold)+(T.counted!=null&&T.counted!==""?" · counted "+INR(T.counted)+(+T.counted===+T.hold?" · matches":" · difference "+money((+T.counted)-(+T.hold))):"");}
+  else if(mc.state==="changed"){ccol="#b36b00";chk="⚠ Changed since tallied — tallied "+esc(T.on)+" at "+INR(T.hold)+", now "+INR(F.hold);}
+  else{ccol="#b36b00";chk="Not tallied yet";}
+  return '<div class="st-wrap" style="width:560px;max-width:100%;box-sizing:border-box;background:#faf9f4;padding:22px 22px 18px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1b2a1f">'
+    +'<div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">'+(logo?'<img src="'+logo+'" style="height:34px">':'')
+    +'<div><div style="font-size:12px;color:#7b8473;letter-spacing:.05em;text-transform:uppercase">Staff tally</div><div style="font-size:22px;font-weight:700;line-height:1.15">'+mon+' '+ym.slice(0,4)+'</div></div></div>'
+    +'<div style="background:#fff;border:1px solid #e7e3d8;border-radius:12px;padding:4px 16px 12px;margin-bottom:12px">'+sum+'</div>'
+    +'<div style="background:#fff;border:1px solid #e7e3d8;border-radius:12px;padding:12px 16px 8px;margin-bottom:12px"><div style="font-size:12px;color:#7b8473;letter-spacing:.03em;text-transform:uppercase;padding-bottom:6px">Week by week</div>'+(W.length?wk:'<div style="padding:8px 0;color:#9aa192">No weeks yet.</div>')
+    +'<div style="font-size:11px;color:#9aa192;padding:6px 0 4px">✓ verified · ⚠ changed since verified · ○ not yet verified</div></div>'
+    +'<div style="background:#fff;border:1px solid #e7e3d8;border-left:4px solid '+ccol+';border-radius:12px;padding:12px 16px;margin-bottom:10px"><div style="font-size:12px;color:#7b8473;letter-spacing:.03em;text-transform:uppercase;margin-bottom:4px">Month check</div><div style="font-size:14px;font-weight:600;color:'+ccol+'">'+chk+'</div></div>'
+    +'<div style="font-size:11.5px;color:#7b8473;line-height:1.45;text-align:center">Any balance carries to '+nextName+'. A record only — Cash in Hand, Profit and Amount Due are not affected.</div>'
+    +'<div style="font-size:11px;color:#9aa192;margin-top:10px;text-align:center">generated '+stamp+'</div></div>';
+}
 function openStaffTally(ym){
   if(!(canManage()&&canEdit()))return;
   if(!/^\d{4}-\d{2}$/.test(ym||"")||ym<STAFF_FROM)ym=STAFF_FROM;
@@ -1630,7 +1665,7 @@ function openStaffTally(ym){
   card.appendChild(staffRow("Advances given to Staff","+ "+INR(F.adv),"#2f7d4f",0,F.advN+(F.advN===1?" entry":" entries")));
   card.appendChild(staffRow("Guest expenses spent","− "+INR(F.spent),"#b4472e",0,F.spentN+(F.spentN===1?" item":" items")));
   card.appendChild(staffRow(F.hold<0?"We owe Staff":"Staff should be holding",INR(Math.abs(F.hold)),F.hold<0?"#b4472e":"#2f7d4f",1));
-  var nt=el("div","faint");nt.style.cssText="font-size:11.5px;margin-top:6px";nt.textContent="Any balance carries to "+nextName+". A record only — Cash in Hand, Profit and Amount Due are not affected.";card.appendChild(nt);s.appendChild(card);
+  var nt=el("div","faint");nt.style.cssText="font-size:11.5px;margin-top:6px";nt.textContent="Any balance carries to "+nextName+". A record only — Cash in Hand, Profit and Amount Due are not affected.";card.appendChild(nt);var shb=el("button","btn","Share "+MONTHS[+ym.slice(5,7)-1]+" tally");shb.type="button";shb.id="stShare";shb.style.cssText="width:100%;margin-top:10px";shb.onclick=function(){openShareStaffTally(ym);};card.appendChild(shb);s.appendChild(card);
   var c2=el("div","card");c2.style.marginTop="10px";var h2=el("div");h2.style.cssText="display:flex;justify-content:space-between;align-items:center";
   h2.appendChild(el("h3","","Advances to Staff"));
   var ab=el("button","btn primary","+ Advance");ab.type="button";ab.style.cssText="padding:6px 12px;font-size:13px;width:auto;flex:none;margin:0";ab.onclick=function(){staffYM=ym;openStaffAdvanceForm(null);};var lk=el("button","btn","🔗 Link");lk.type="button";lk.style.cssText="padding:6px 11px;font-size:13px;width:auto;flex:none;margin:0";lk.onclick=function(){staffYM=ym;openStaffLinkPicker(ym);};
