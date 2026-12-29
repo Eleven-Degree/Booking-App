@@ -632,7 +632,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-29-d"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-29-e"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 /* OFFLINE: when the server can't be reached the last saved copy is shown. Up to 3 days old (it used to be today only), always with the day and time it was saved.
@@ -844,6 +844,7 @@ function onData(res,off,stale,silent){
   NAME_=res.name||"";setAvatar();
   ready=true;themeBar(false);clearTimeout(loadWatch);setTimeout(showDraftBar,700);if(canReq()){setTimeout(loadRequests,400);}if(ROLE!=="staff"&&!(navigator.deviceMemory&&navigator.deviceMemory<=2)&&!(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=4)){var pre=function(){loadH2C();};setTimeout(function(){if(window.requestIdleCallback)requestIdleCallback(pre,{timeout:20000});else pre();},12000);} // the image-sharing code is loaded in advance only on stronger phones, and when idle; weaker ones load it when Share is tapped
   hideSplash();
+  try{updateCheck();}catch(e){}
   if(!off&&!stale){try{handToApp(AUTH);renewAuth();}catch(e){}} // fresh data from the server = the token is good: hand it to the app and renew the local 30 days
   if(silent){}
   else if(stale){staleBar(true);}
@@ -3389,6 +3390,9 @@ function healthRows(h){
   else if(h.widgetErr==="signin")R.push({t:"Home-screen widget",s:"Waiting for sign-in",lv:"warn"});
   else if(!h.widgetTs)R.push({t:"Home-screen widget",s:"Added. No data yet, tap Check now.",lv:"warn"});
   else R.push({t:"Home-screen widget",s:"Added · updated "+hmm(h.widgetTs),lv:"ok"});
+  var us=updateState();
+  if(us&&us.ready&&us.behind)R.push({t:"App version",s:"Version "+us.have.name+". "+(APP_UPDATE.name||"A newer version")+" is ready.",lv:us.must?"bad":"warn",b:"Update",a:"update"});
+  else if(us)R.push({t:"App version",s:"Version "+us.have.name+(us.ready?" · up to date":""),lv:"ok"});
   if(h.syncNeeded){
     var im=istNowMin(),day=im>=360&&im<1380,lim=(day?120:240)*60000;
     if(!h.syncOk)R.push({t:"Background check",s:"Has not run yet. Tap Check now.",lv:"warn"});
@@ -3408,6 +3412,7 @@ var healthOv=null,healthBusy=false;
 function closeHealth(){if(healthOv){healthOv.remove();healthOv=null;}}
 function healthDo(a){
   try{
+    if(a==="update"){openUpdate();return;}
     if(a==="signin"){confirmDialog("Sign out of this phone and sign in again?",function(){closeHealth();doSignOut();},"Sign out",false);return;}
     if(window.AndroidBridge&&AndroidBridge.healthAction)AndroidBridge.healthAction(a);
   }catch(e){}
@@ -3445,6 +3450,38 @@ function openHealth(){
   document.body.appendChild(healthOv);renderHealth();
 }
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&healthOv)setTimeout(renderHealth,400);}); /* back from the phone's settings page */
+/* ===== APP UPDATES (Android app only) =======================================================================================
+   When you release a new APK: put it in the team's Google Drive folder (shared with the team only), then change the lines below and push this page.
+     code = the new app's versionCode (the number in build.gradle.kts), name = what people see (for example "2.1"), url = the Drive link of the APK,
+     min  = the OLDEST versionCode still allowed. Leave it 0 normally. Set it to the new code only for a REQUIRED update: older apps then show
+            a full-screen "please update" and cannot be used until updated. Nothing shows while url is empty. */
+var APP_UPDATE={code:3,name:"2.0",min:0,url:""};
+function appInstalled(){try{if(window.AndroidBridge&&typeof AndroidBridge.appVersion==="function"){var s=AndroidBridge.appVersion();return s?JSON.parse(s):null;}}catch(e){}return null;}
+function updateState(){var v=appInstalled();if(!v)return null;return {have:v,ready:!!APP_UPDATE.url,behind:v.code<APP_UPDATE.code,must:v.code<APP_UPDATE.min};}
+function openUpdate(){try{if(APP_UPDATE.url&&AndroidBridge.openUrl)AndroidBridge.openUrl(APP_UPDATE.url);}catch(e){}}
+function updateCheck(){
+  var u=updateState(),bar=document.getElementById("updBar"),blk=document.getElementById("updBlock");
+  if(!u||!u.ready||!u.behind){if(bar)bar.remove();if(blk)blk.remove();return;}
+  if(u.must){
+    if(bar)bar.remove();if(blk)return;
+    blk=el("div");blk.id="updBlock";blk.style.cssText="position:fixed;inset:0;z-index:130;background:var(--bg);color:var(--ink);display:grid;place-items:center;padding:24px;text-align:center";
+    var c=el("div");c.style.cssText="max-width:340px";
+    var h=el("div","","Please update the app");h.style.cssText="font-size:22px;font-weight:800;margin-bottom:12px";
+    var m=el("div","","This version of the app is too old to keep working. Tap Update, install the new version, then open the app again.");m.style.cssText="font-size:15px;line-height:1.5;margin-bottom:22px";
+    var b=el("button","","Update");b.type="button";b.style.cssText="display:block;width:100%;background:#88C037;color:#142719;border:0;border-radius:999px;padding:15px;font-weight:800;font-size:16px;cursor:pointer";b.onclick=openUpdate;
+    c.appendChild(h);c.appendChild(m);c.appendChild(b);blk.appendChild(c);document.body.appendChild(blk);return;
+  }
+  if(blk)blk.remove();
+  var key=istDay(Date.now())+"|"+APP_UPDATE.code,skipped=false;try{skipped=localStorage.getItem("ed-upd-skip")===key;}catch(e){}
+  if(skipped){if(bar)bar.remove();return;}
+  if(bar)return;
+  bar=el("div");bar.id="updBar";bar.style.cssText="position:sticky;top:0;z-index:31;background:#e6f2cf;color:#26401a;border-bottom:1px solid #b9d68a;padding:8px 14px;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:10px";
+  var t=el("span","","A new version of the app is ready"+(APP_UPDATE.name?" ("+APP_UPDATE.name+")":"")+".");
+  var g=el("span");g.style.cssText="display:flex;gap:8px;flex:0 0 auto";
+  var up=el("button",null,"Update");up.type="button";up.style.cssText="font-family:inherit;font-size:12.5px;font-weight:800;border:0;background:#142719;color:#EDF1E4;border-radius:8px;padding:5px 12px;cursor:pointer";up.onclick=openUpdate;
+  var lt=el("button",null,"Later");lt.type="button";lt.style.cssText="font-family:inherit;font-size:12.5px;font-weight:700;border:1px solid #9dbd6a;background:#fff;color:#26401a;border-radius:8px;padding:5px 10px;cursor:pointer";lt.onclick=function(){try{localStorage.setItem("ed-upd-skip",key);}catch(e){}bar.remove();};
+  g.appendChild(up);g.appendChild(lt);bar.appendChild(t);bar.appendChild(g);var main=document.querySelector("main");main.parentNode.insertBefore(bar,main);
+}
 function edGoTry(){
   var g=window.__edGo;if(!g||!ready)return;
   if(sheetOpen()&&curForm&&curForm.dirty){window.__edGo=null;toast("Finish or close this booking first, then tap the alert again.",4500);return;}
