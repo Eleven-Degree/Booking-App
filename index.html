@@ -632,9 +632,14 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-29-c"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-29-d"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
+/* OFFLINE: when the server can't be reached the last saved copy is shown. Up to 3 days old (it used to be today only), always with the day and time it was saved.
+   readCacheOld() is used only for that offline fallback; the quick first paint on a normal start still uses today's copy only (readCache). */
+function readCacheOld(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&Date.now()-o.t<72*3600000)return o;}catch(e){}return null;}
+function cacheLabel(c){var tm=new Date(c.t),h=tm.getHours(),m=tm.getMinutes(),t=(h%12||12)+":"+(m<10?"0":"")+m+" "+(h<12?"am":"pm");if(istDay(c.t)===istDay(Date.now()))return t;return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(c.t+330*60000).getUTCDay()]+" "+t;}
+function cacheData(c){if(istDay(c.t)===istDay(Date.now()))return c.d;var d=JSON.parse(JSON.stringify(c.d));d.today=istDay(Date.now());return d;} /* an older copy: "today" follows the phone's clock (India time), the stays are as saved */
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
 function staleBar(on){
   var b=document.getElementById("staleBar");
@@ -818,8 +823,8 @@ function ROLEOK(res){return res&&res.role!=="staff";}
 var UTR_REQ=true; // "UTR Number Required" switch, sent by the server
 function onData(res,off,stale,silent){
   if(res&&res.auth===false&&res.locked){ // sign-in lockout on the server (too many wrong codes from somewhere): this device's sign-in is fine, so keep it and ask to retry
-    var c0=AUTH?readCache():null;
-    if(c0){var tm0=new Date(c0.t),h0=tm0.getHours(),m0=tm0.getMinutes();onData(c0.d,(h0%12||12)+":"+(m0<10?"0":"")+m0+" "+(h0<12?"am":"pm"));toast("The tool is busy for a few minutes. Showing your last saved view.",4500);return;}
+    var c0=AUTH?readCacheOld():null;
+    if(c0){onData(cacheData(c0),cacheLabel(c0));toast("The tool is busy for a few minutes. Showing your last saved view.",4500);return;}
     document.getElementById("loading").hidden=false;document.getElementById("loading").classList.add("failed");
     document.getElementById("loadMsg").textContent="Busy for a few minutes. Tap to try again.";return;
   }
@@ -867,9 +872,9 @@ function startWatch(){clearTimeout(loadWatch);loadWatch=setTimeout(function(){if
 function onLoadErr(e){
   try{console.error("Couldn't read the sheet:",e&&e.message||e);}catch(x){} // technical detail stays in the browser console
   if(loadQuiet){toast("Couldn't refresh — tap ⟳ to try again.");return;}
-  if(staleShown&&ready){var cs=readCache();if(cs){var ts=new Date(cs.t),h1=ts.getHours(),m1=ts.getMinutes();staleShown=false;onData(cs.d,(h1%12||12)+":"+(m1<10?"0":"")+m1+" "+(h1<12?"am":"pm"));return;}}
-  var c=AUTH?readCache():null;
-  if(c){var tm=new Date(c.t),hh=tm.getHours(),mm=tm.getMinutes();onData(c.d,(hh%12||12)+":"+(mm<10?"0":"")+mm+" "+(hh<12?"am":"pm"));return;}
+  if(staleShown&&ready){var cs=readCacheOld();if(cs){staleShown=false;onData(cacheData(cs),cacheLabel(cs));return;}}
+  var c=AUTH?readCacheOld():null;
+  if(c){onData(cacheData(c),cacheLabel(c));return;}
   document.getElementById("loading").classList.add("failed");
   document.getElementById("loadMsg").textContent="Oops!!, Try Again...";
 }
