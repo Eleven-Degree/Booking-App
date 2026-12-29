@@ -3455,7 +3455,7 @@ document.addEventListener("visibilitychange",function(){if(!document.hidden&&hea
      code = the new app's versionCode (the number in build.gradle.kts), name = what people see (for example "2.1"), url = the Drive link of the APK,
      min  = the OLDEST versionCode still allowed. Leave it 0 normally. Set it to the new code only for a REQUIRED update: older apps then show
             a full-screen "please update" and cannot be used until updated. Nothing shows while url is empty. */
-var APP_UPDATE={code:3,name:"2.0",min:0,url:""};
+var APP_UPDATE={code:4,name:"2.1",min:0,url:"https://drive.google.com/file/d/1htxb7paY_A_3I-3ifRv7lu8oG2lYc5Uz/"};
 function appInstalled(){try{if(window.AndroidBridge&&typeof AndroidBridge.appVersion==="function"){var s=AndroidBridge.appVersion();return s?JSON.parse(s):null;}}catch(e){}return null;}
 function updateState(){var v=appInstalled();if(!v)return null;return {have:v,ready:!!APP_UPDATE.url,behind:v.code<APP_UPDATE.code,must:v.code<APP_UPDATE.min};}
 function openUpdate(){try{if(APP_UPDATE.url&&AndroidBridge.openUrl)AndroidBridge.openUrl(APP_UPDATE.url);}catch(e){}}
