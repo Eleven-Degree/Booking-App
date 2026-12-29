@@ -632,7 +632,7 @@ function clearAuth(){try{localStorage.removeItem("ed-auth");localStorage.removeI
    the app opens that copy with a banner instead of an error. Nothing can be saved while offline. */
 function cacheKey(c){var h=5381,i;c=String(c||"");for(i=0;i<c.length;i++)h=((h<<5)+h+c.charCodeAt(i))|0;return String(h);}
 function istDay(ms){return new Date(ms+330*60000).toISOString().slice(0,10);}
-var drawBad=false,CLIENT_VER="2026-12-29-b"; // must equal APP_VER_ in Code.gs
+var drawBad=false,CLIENT_VER="2026-12-29-c"; // must equal APP_VER_ in Code.gs
 function saveCache(res){try{localStorage.setItem("ed-cache",JSON.stringify({t:Date.now(),k:cacheKey(AUTH),d:res}));}catch(e){try{localStorage.removeItem("ed-cache");}catch(x){}}}
 function readCache(){try{var o=JSON.parse(localStorage.getItem("ed-cache")||"null");if(o&&o.d&&o.d.ver===CLIENT_VER&&o.k===cacheKey(AUTH)&&istDay(o.t)===istDay(Date.now()))return o;}catch(e){}return null;} // a copy saved by an older version (different ver) is never reused
 var staleShown=false,loadT0=Date.now(),lastPerf=null; // staleShown: the saved copy of today is on screen while the fresh data is on its way
@@ -3365,6 +3365,81 @@ function reminderState(){
 function widgetState(){
   try{if(window.AndroidBridge&&typeof AndroidBridge.widgetState==="function"&&ROLE){var o=JSON.parse(AndroidBridge.widgetState());return {on:!!o.on,priv:!!o.priv};}}catch(e){}
   return null;}
+/* ===== PHONE HEALTH (Android app only) =====================================================================================
+   The app reports plain facts (AndroidBridge.health()); the rows, colours and wording are made here. Nothing private is shown:
+   no guest names, no money, never the sign-in token. */
+function healthSnap(){try{if(window.AndroidBridge&&typeof AndroidBridge.health==="function"&&ROLE){var s=AndroidBridge.health();return s?JSON.parse(s):null;}}catch(e){}return null;}
+function hmm(ts){var d=new Date(ts+330*60000),p=function(n){return n<10?"0"+n:""+n;};return p(d.getUTCHours())+":"+p(d.getUTCMinutes());}
+function hAgo(ms){var m=Math.max(0,Math.round(ms/60000));if(m<1)return "just now";if(m<60)return m+" m ago";var h=Math.floor(m/60);return h+" h"+(m%60?" "+(m%60)+" m":"")+" ago";}
+function healthRows(h){
+  var R=[],now=h.now||Date.now();
+  R.push(h.notif?{t:"Notifications",s:"Allowed",lv:"ok"}:{t:"Notifications",s:"Blocked. Alerts and reminders can't be shown.",lv:"bad",b:"Allow",a:"notif"});
+  R.push(h.battery?{t:"Battery saver",s:"Not restricting Eleven Degree",lv:"ok"}:{t:"Battery saver",s:"Android may delay reminders and alerts by hours.",lv:"warn",b:"Fix",a:"battery"});
+  if(h.signinEnded)R.push({t:"Sign-in on this phone",s:"The sign-in has ended. Sign in again.",lv:"bad",b:"Sign in",a:"signin"});
+  else if(!h.hasToken)R.push({t:"Sign-in on this phone",s:"Not linked to the widget and alerts yet. Keep the app open for a moment.",lv:"warn"});
+  else R.push({t:"Sign-in on this phone",s:"Signed in. It renews each time the app is used.",lv:"ok"});
+  if(!h.widgets)R.push({t:"Home-screen widget",s:"Not added on this phone (optional)",lv:"ok"});
+  else if(h.widgetErr==="offline")R.push({t:"Home-screen widget",s:"No signal. Showing data from "+(h.widgetTs?hmm(h.widgetTs):"earlier")+".",lv:"warn"});
+  else if(h.widgetErr==="busy")R.push({t:"Home-screen widget",s:"Server busy. Showing earlier data.",lv:"warn"});
+  else if(h.widgetErr==="signin")R.push({t:"Home-screen widget",s:"Waiting for sign-in",lv:"warn"});
+  else if(!h.widgetTs)R.push({t:"Home-screen widget",s:"Added. No data yet, tap Check now.",lv:"warn"});
+  else R.push({t:"Home-screen widget",s:"Added · updated "+hmm(h.widgetTs),lv:"ok"});
+  if(h.syncNeeded){
+    var im=istNowMin(),day=im>=360&&im<1380,lim=(day?120:240)*60000;
+    if(!h.syncOk)R.push({t:"Background check",s:"Has not run yet. Tap Check now.",lv:"warn"});
+    else if(now-h.syncOk>lim)R.push({t:"Background check",s:"Last good run "+hmm(h.syncOk)+" ("+hAgo(now-h.syncOk)+"). Android may be delaying it.",lv:"warn"});
+    else R.push({t:"Background check",s:"Last good run "+hmm(h.syncOk)+" ("+hAgo(now-h.syncOk)+")",lv:"ok"});
+  }
+  if(h.remShow)R.push({t:"Check-in, check-out and ID reminders",s:h.remOn?"On":"Off. Turn them on in the menu.",lv:h.remOn?"ok":"warn"});
+  if(ROLE==="full"||ROLE==="office")R.push({t:"Booking alerts",s:h.alertsOn?"On":"Off on this phone. Sign in again to turn them on.",lv:h.alertsOn?"ok":"warn"});
+  if(!h.srvAt)R.push({t:"Server",s:"Not checked yet. Tap Check now.",lv:"ok"});
+  else if(!h.srvOk)R.push({t:"Server",s:"No answer ("+hmm(h.srvAt)+"). Check the phone's internet.",lv:"warn"});
+  else if(h.srvErr==="busy")R.push({t:"Server",s:"Busy right now. Try again in a minute.",lv:"warn"});
+  else R.push({t:"Server",s:"Reached in "+((h.srvMs||0)/1000).toFixed(1)+" s ("+hmm(h.srvAt)+") · app version "+CLIENT_VER,lv:"ok"});
+  return R;
+}
+function healthIssues(h){var n=0;try{healthRows(h).forEach(function(r){if(r.lv!=="ok")n++;});}catch(e){}return n;}
+var healthOv=null,healthBusy=false;
+function closeHealth(){if(healthOv){healthOv.remove();healthOv=null;}}
+function healthDo(a){
+  try{
+    if(a==="signin"){confirmDialog("Sign out of this phone and sign in again?",function(){closeHealth();doSignOut();},"Sign out",false);return;}
+    if(window.AndroidBridge&&AndroidBridge.healthAction)AndroidBridge.healthAction(a);
+  }catch(e){}
+}
+function healthCheckNow(){
+  if(healthBusy)return;healthBusy=true;renderHealth();
+  try{if(AUTH)handToApp(AUTH);}catch(e){}
+  try{AndroidBridge.healthAction("checknow");}catch(e){window.edHealthDone();}
+  setTimeout(function(){if(healthBusy)window.edHealthDone();},30000);
+}
+window.edHealthDone=function(){healthBusy=false;if(healthOv)renderHealth();};
+function renderHealth(){
+  if(!healthOv)return;var h=healthSnap();healthOv.textContent="";
+  var top=el("div");top.style.cssText="position:sticky;top:0;background:var(--bg);display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);z-index:1";
+  var bk=el("button","","‹");bk.type="button";bk.setAttribute("aria-label","Back");bk.style.cssText="background:none;border:0;font-size:30px;line-height:1;color:var(--ink);padding:0 8px 4px 0;cursor:pointer";bk.onclick=closeHealth;
+  var tt=el("div","","Phone health");tt.style.cssText="font-size:19px;font-weight:700";top.appendChild(bk);top.appendChild(tt);healthOv.appendChild(top);
+  var wrap=el("div");wrap.style.cssText="padding:14px 16px 40px;max-width:560px;margin:0 auto";healthOv.appendChild(wrap);
+  if(!h){wrap.appendChild(el("div","muted","This screen is only available in the Android app."));return;}
+  var lab=el("div","","THIS PHONE · "+(ROLE==="staff"?"STAFF":ROLE==="office"?"OFFICE":"PARTNER"));lab.style.cssText="font-size:12px;letter-spacing:.08em;font-weight:700;color:var(--muted);margin:4px 2px 10px";wrap.appendChild(lab);
+  var card=el("div");card.style.cssText="background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden";wrap.appendChild(card);
+  var COL={ok:"#88C037",warn:"#F2C879",bad:"#E07A6B"},SYM={ok:"✓",warn:"!",bad:"✕"};
+  healthRows(h).forEach(function(r,i){
+    var row=el("div");row.style.cssText="display:flex;align-items:center;gap:12px;padding:14px 14px"+(i?";border-top:1px solid var(--line)":"");
+    var ic=el("div","",SYM[r.lv]);ic.style.cssText="flex:0 0 28px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;color:#142719;background:"+COL[r.lv];row.appendChild(ic);
+    var tx=el("div");tx.style.cssText="flex:1;min-width:0";var a=el("div","",r.t);a.style.cssText="font-weight:700;font-size:15px";var b=el("div","",r.s);b.style.cssText="font-size:13px;color:var(--muted);margin-top:2px;line-height:1.35";tx.appendChild(a);tx.appendChild(b);row.appendChild(tx);
+    if(r.b){var bt=el("button","",r.b);bt.type="button";bt.style.cssText="flex:0 0 auto;background:#142719;color:#EDF1E4;border:0;border-radius:999px;padding:9px 16px;font-weight:700;font-size:13px;cursor:pointer";bt.onclick=function(){healthDo(r.a);};row.appendChild(bt);}
+    card.appendChild(row);
+  });
+  var go=el("button","",healthBusy?"Checking…":"Check now");go.type="button";go.disabled=healthBusy;go.style.cssText="display:block;width:100%;margin-top:18px;background:#88C037;color:#142719;border:0;border-radius:999px;padding:15px;font-weight:800;font-size:16px;cursor:pointer;opacity:"+(healthBusy?".6":"1");go.onclick=healthCheckNow;wrap.appendChild(go);
+  var nt=el("div","","Android can pause apps that are not in use. Allow notifications and set Battery to Unrestricted so alerts and reminders arrive on time.");nt.style.cssText="font-size:12px;color:var(--muted);margin:14px 4px 0;line-height:1.45;text-align:center";wrap.appendChild(nt);
+}
+function openHealth(){
+  if(healthOv)return;try{if(AUTH)handToApp(AUTH);}catch(e){}
+  healthOv=el("div");healthOv.style.cssText="position:fixed;inset:0;z-index:110;background:var(--bg);color:var(--ink);overflow:auto;-webkit-overflow-scrolling:touch";
+  document.body.appendChild(healthOv);renderHealth();
+}
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&healthOv)setTimeout(renderHealth,400);}); /* back from the phone's settings page */
 function edGoTry(){
   var g=window.__edGo;if(!g||!ready)return;
   if(sheetOpen()&&curForm&&curForm.dirty){window.__edGo=null;toast("Finish or close this booking first, then tap the alert again.",4500);return;}
@@ -3736,6 +3811,8 @@ function toggleMenu(){
       closeMenu();try{AndroidBridge.reminderSet(!rst.on);}catch(e){}
       toast(!rst.on?"Reminders are on.":"Reminders are off.",4000);
     });
+    var hs=healthSnap();
+    if(hs){var hn=healthIssues(hs);item("🩺","Phone health",openHealth);if(hn){var hb=el("span","",hn+(hn===1?" issue":" issues"));hb.style.cssText="margin-left:8px;background:#F2C879;color:#142719;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700";p.lastChild.appendChild(hb);}}
     item("🙈","Widget private mode: "+(wst.priv?"On":"Off"),function(){
       closeMenu();try{AndroidBridge.widgetPrivate(!wst.priv);}catch(e){}
       toast(!wst.priv?"Private: widget shows initials and hides amounts.":"Private mode off.",4500);
